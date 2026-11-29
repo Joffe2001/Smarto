@@ -35,8 +35,8 @@ test('clean first launch: no personal data, no courses, onboarding pending', asy
   const s = (await app.call('GET', '/api/state')).body;
   for (const t of ['years', 'semesters', 'courses', 'resources', 'assignments', 'exams', 'projects', 'applications']) assert.equal(s[t].length, 0, `${t} empty`);
   assert.equal(s.settings.onboarded, undefined);
-  assert.equal(s.meta.schema, 3);
-  assert.equal((await app.call('GET', '/api/health')).body.app, 'ijos');
+  assert.equal(s.meta.schema, 4);
+  assert.equal((await app.call('GET', '/api/health')).body.app, 'smarto');
   await app.stop();
 });
 
@@ -159,7 +159,7 @@ test('existing-user upgrade: schema 1 to 3 keeps every record, turns fixed targe
   makeV1(dir);
   const app = await start(dir);
   const s = (await app.call('GET', '/api/state')).body;
-  assert.equal(s.meta.schema, 3);
+  assert.equal(s.meta.schema, 4);
   assert.equal(s.courses.length, 6, 'courses preserved');
   assert.equal(s.resources[0].title, 'פתק ישן');
   assert.equal((await app.call('GET', `/api/rows/resources/${s.resources[0].id}`)).body.body, 'תוכן שחייב לשרוד');
@@ -328,7 +328,7 @@ test('backups made before the rename (app "study-os", schema 1) restore and migr
 });
 
 // ---------- startup ----------
-test('port used by another program: clear message, exit code 2; IJOS already running: reused', async () => {
+test('port used by another program: clear message, exit code 2; Smarto already running: reused', async () => {
   const other = http.createServer((q, r) => r.end('hello')); await new Promise(r => other.listen(0, '127.0.0.1', r));
   const run = port => new Promise(resolve => {
     const p = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: path.join(import.meta.dirname, '..'), env: { ...process.env, IJOS_PORT: String(port), IJOS_DATA: tmp() } });
@@ -339,12 +339,12 @@ test('port used by another program: clear message, exit code 2; IJOS already run
   const busy = await run(other.address().port);
   assert.equal(busy.code, 2, busy.out);
   assert.match(busy.out, /used by another program/);
-  assert.match(busy.out, /IJOS_PORT=4322/);
+  assert.match(busy.out, /SMARTO_PORT=4322/);
   other.close();
   const app = await start(tmp());
   const again = await run(app.server.address().port);
   assert.equal(again.code, 0, again.out);
-  assert.match(again.out, /IJOS כבר פועל/);
+  assert.match(again.out, /Smarto כבר פועל/);
   await app.stop();
 });
 
@@ -359,7 +359,7 @@ test('course sharing: export one course, classmate imports it as a new course wi
   await a.call('POST', '/api/rows/applications', { title: 'רעיון פרטי', course_id: c.id });
   const noNotes = await a.call('GET', `/api/download/share/${c.id}?notes=0&mine=1&deadlines=1`);
   assert.equal(noNotes.status, 200);
-  assert.match(decodeURIComponent(noNotes.headers.get('content-disposition')), /IJOS - /);
+  assert.match(decodeURIComponent(noNotes.headers.get('content-disposition')), /Smarto - /);
   const zf = path.join(tmp(), 'share.zip'); fs.writeFileSync(zf, noNotes.body);
   const z = readZip(zf); const data = JSON.parse(z.read('course.json').toString('utf8')); z.close();
   const json = JSON.stringify(data);

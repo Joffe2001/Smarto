@@ -13,16 +13,16 @@ SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(tempfile.mkdtemp(), '
 os.makedirs(SHOTS, exist_ok=True)
 PORT, PORT2 = 4399, 4398
 BASE = f'http://127.0.0.1:{PORT}'
-DATA = tempfile.mkdtemp(prefix='ijos-e2e-')
-DATA2 = tempfile.mkdtemp(prefix='ijos-e2e-clean-')
-FIX = tempfile.mkdtemp(prefix='ijos-fixtures-')
+DATA = tempfile.mkdtemp(prefix='smarto-e2e-')
+DATA2 = tempfile.mkdtemp(prefix='smarto-e2e-clean-')
+FIX = tempfile.mkdtemp(prefix='smarto-fixtures-')
 subprocess.run(['node', os.path.join(ROOT, 'test', 'make_fixtures.mjs'), FIX], check=True)
 errors = []
 results = []
 procs = {}
 
 def start_server(port, data):
-    env = {**os.environ, 'IJOS_PORT': str(port), 'IJOS_DATA': data}
+    env = {**os.environ, 'SMARTO_PORT': str(port), 'SMARTO_DATA': data}
     p = subprocess.Popen(['node', '--disable-warning=ExperimentalWarning', 'server.js'], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
@@ -36,7 +36,7 @@ def stop_server(port):
 
 def upload(name, course_id, source):
     q = urllib.parse.urlencode({'name': name, 'course_id': course_id, 'source': source})
-    req = urllib.request.Request(f'{BASE}/api/upload?{q}', data=open(os.path.join(FIX, name), 'rb').read(), headers={'x-ijos': '1'}, method='POST')
+    req = urllib.request.Request(f'{BASE}/api/upload?{q}', data=open(os.path.join(FIX, name), 'rb').read(), headers={'x-smarto': '1'}, method='POST')
     return json.load(urllib.request.urlopen(req))
 
 def step(name):
@@ -104,7 +104,7 @@ def t_import(page):
         upload(name, cid, src)
     dup = upload('exercise1.js', 3, 'me')
     assert len(dup['duplicates']) == 1, 'duplicate content detected'
-    urllib.request.urlopen(urllib.request.Request(f"{BASE}/api/rows/resources/{dup['resource']['id']}?hard=1", headers={'x-ijos': '1'}, method='DELETE'))
+    urllib.request.urlopen(urllib.request.Request(f"{BASE}/api/rows/resources/{dup['resource']['id']}?hard=1", headers={'x-smarto': '1'}, method='DELETE'))
 
 @step('dashboard renders in Hebrew RTL')
 def t_dash(page):
@@ -270,13 +270,14 @@ def t_search(page):
     expect(page.locator('main')).to_contain_text('תוכן הפתק')
     shot(page, '10-search')
 
-@step('course page: materials first; one dialog edits name, lecturer, colour, icon and syllabus')
+@step('course page: learn tab first; one dialog edits name, lecturer, colour, icon and syllabus')
 def t_course_page(page):
     for h in ['/course/3', '/course/3/overview']:
         go(page, h)
-        expect(page.locator('.tabs a[aria-current]')).to_have_text('חומרים ותיקיות')
-        expect(page.locator('.tab-body')).to_contain_text('סיכום יסודות התכנות')
-    assert [t.strip() for t in page.locator('.tabs a').all_inner_texts()] == ['חומרים ותיקיות', 'נושאים', 'שיעורים', 'מטלות', 'מבחנים']
+        expect(page.locator('.tabs a[aria-current]')).to_have_text('ללמוד ונושאים')
+    go(page, '/course/3/materials')
+    expect(page.locator('.tab-body')).to_contain_text('סיכום יסודות התכנות')
+    assert [t.strip() for t in page.locator('.tabs a').all_inner_texts()] == ['ללמוד ונושאים', 'חומרים ותיקיות', 'עריכת נושאים', 'שיעורים', 'מטלות', 'מבחנים']
     expect(page.locator('main')).not_to_contain_text('מידע על הקורס')
     assert page.locator('main a:has-text("פתיחת הסילבוס")').count() == 0
     page.locator('[data-act=details]').click()
@@ -331,11 +332,11 @@ LEGACY = ['משימה ישנה', 'נקודה ישנה לא ברורה', 'עדי�
 
 @step('rows of removed features (tasks, unclear points, today list, summaries) load without errors and are never shown')
 def t_legacy(page):
-    post = "([t, b]) => fetch('/api/rows/' + t, {method:'POST', headers:{'x-ijos':'1','Content-Type':'application/json'}, body: JSON.stringify(b)}).then(r => r.json())"
+    post = "([t, b]) => fetch('/api/rows/' + t, {method:'POST', headers:{'x-smarto':'1','Content-Type':'application/json'}, body: JSON.stringify(b)}).then(r => r.json())"
     topic = next(t for t in api(page, '/api/state')['topics'] if t['name'] == 'לולאות')
     task = page.evaluate(post, ['tasks', {'title': 'משימה ישנה', 'course_id': 3, 'due_date': '2026-11-20'}])
     gone = page.evaluate(post, ['tasks', {'title': 'משימה ישנה בסל', 'course_id': 3}])
-    page.evaluate("id => fetch('/api/rows/tasks/' + id, {method:'DELETE', headers:{'x-ijos':'1'}})", gone['id'])
+    page.evaluate("id => fetch('/api/rows/tasks/' + id, {method:'DELETE', headers:{'x-smarto':'1'}})", gone['id'])
     page.evaluate(post, ['flags', {'resource_id': 4, 'course_id': 4, 'text': 'נקודה ישנה לא ברורה'}])
     page.evaluate(post, ['today', {'date': page.evaluate("new Date().toLocaleString('sv-SE', {timeZone: 'Asia/Jerusalem'}).slice(0, 10)"), 'text': 'עדיפות ישנה'}])
     sf = page.evaluate(post, ['summary_folders', {'course_id': 3, 'name': 'תיקיית סיכומים ישנה'}])
@@ -350,7 +351,7 @@ def t_legacy(page):
 
 @step('E backup → clean installation → restore through the UI → content verified')
 def t_backup_restore(page):
-    b = page.evaluate("fetch('/api/backup', {method:'POST', headers:{'x-ijos':'1'}}).then(r => r.json())")
+    b = page.evaluate("fetch('/api/backup', {method:'POST', headers:{'x-smarto':'1'}}).then(r => r.json())")
     zip_path = os.path.join(FIX, b['name'])
     with open(zip_path, 'wb') as f:
         f.write(urllib.request.urlopen(f"{BASE}/api/download/backup/{urllib.parse.quote(b['name'])}").read())
@@ -418,9 +419,9 @@ def t_a11y(page):
 @step('long titles and large content do not break layout')
 def t_long(page):
     long = 'מטלה עם כותרת ארוכה מאוד ' * 12 + 'https://example.com/' + 'a' * 120
-    page.evaluate("t => fetch('/api/rows/assignments', {method:'POST', headers:{'x-ijos':'1','Content-Type':'application/json'}, body: JSON.stringify({title: t, course_id: 3, due_date: '2026-11-30'})})", long)
+    page.evaluate("t => fetch('/api/rows/assignments', {method:'POST', headers:{'x-smarto':'1','Content-Type':'application/json'}, body: JSON.stringify({title: t, course_id: 3, due_date: '2026-11-30'})})", long)
     big = '## פרק\n\n' + ('שורה ארוכה עם טקסט לימודי. ' * 40 + '\n\n') * 200
-    page.evaluate("b => fetch('/api/rows/resources', {method:'POST', headers:{'x-ijos':'1','Content-Type':'application/json'}, body: JSON.stringify({title: 'פתק גדול', kind: 'note', course_id: 3, body: b})})", big)
+    page.evaluate("b => fetch('/api/rows/resources', {method:'POST', headers:{'x-smarto':'1','Content-Type':'application/json'}, body: JSON.stringify({title: 'פתק גדול', kind: 'note', course_id: 3, body: b})})", big)
     for h in ['/', '/course/3/assignments', '/tasks', '/calendar?view=list']:
         go(page, h)
         over = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
@@ -445,7 +446,7 @@ def t_screens(page):
 @step('ready-made degree plan: fresh install gets the semester; an existing semester only gains what is ticked; applying twice adds nothing')
 def t_plan(page):
     form = 'form[data-submit=apply]'
-    data3 = tempfile.mkdtemp(prefix='ijos-e2e-plan-'); start_server(PORT2, data3)
+    data3 = tempfile.mkdtemp(prefix='smarto-e2e-plan-'); start_server(PORT2, data3)
     base2 = f'http://127.0.0.1:{PORT2}'
     go(page, '/', base2)
     page.locator('[data-act=plan]').click(); page.wait_for_timeout(500)

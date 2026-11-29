@@ -7,6 +7,7 @@ import * as ws from './views/workspace.js';
 import * as work from './views/work.js';
 import * as sys from './views/system.js';
 import * as onboard from './views/onboard.js';
+import * as learn from './views/learn.js';
 
 const routes = [
   [/^\/$/, home.dashboard],
@@ -25,6 +26,12 @@ const routes = [
   [/^\/search$/, sys.search],
   [/^\/trash$/, sys.trash],
   [/^\/settings$/, sys.settings],
+  [/^\/settings\/ai$/, learn.aiSettings],
+  [/^\/settings\/packages$/, learn.packagesPage],
+  [/^\/settings\/system$/, learn.diagnostics],
+  [/^\/learn$/, learn.startPage],
+  [/^\/learn\/(\d+)$/, learn.session],
+  [/^\/progress$/, learn.progress],
 ];
 
 export function currentRoute() {
@@ -72,12 +79,12 @@ function renderSidebar() {
   const visible = sems.filter(s => s.status === 'active' || showAll);
   const theme = document.documentElement.dataset.theme;
   sb.innerHTML = str(html`
-    <a class="brand" href="#/" aria-label="IJOS, דף הבית">${raw(LOGO)}<span class="brand-text"><span class="brand-name" dir="ltr">IJOS</span><span class="brand-tag">כל התואר. מקום אחד.</span></span></a>
+    <a class="brand" href="#/" aria-label="Smarto, דף הבית">${raw(LOGO)}<span class="brand-text"><span class="brand-name" dir="ltr">Smarto</span><span class="brand-tag">המורה האישי שלך, בקצב של הקורס שלך</span></span></a>
     <nav class="nav" aria-label="עמודים">
-      <a href="#/" ${active(/^\/$/)}><span class="nav-ico" aria-hidden="true">⌂</span>בית</a>
-      <a href="#/inbox" ${active(/^\/inbox/)}><span class="nav-ico" aria-hidden="true">⇣</span>לא ממוין ${inbox ? html`<span class="count">${inbox}</span>` : ''}</a>
-      <a href="#/calendar" ${active(/^\/calendar/)}><span class="nav-ico" aria-hidden="true">▦</span>לוח שנה ומועדים</a>
-      <a href="#/tasks" ${active(/^\/tasks/)}><span class="nav-ico" aria-hidden="true">✓</span>מטלות</a>
+      <a href="#/" ${active(/^\/$|^\/learn/)}><span class="nav-ico" aria-hidden="true">✦</span>היום · ללמוד</a>
+      <a href="#/inbox" ${active(/^\/inbox/)}><span class="nav-ico" aria-hidden="true">⇣</span>קורסים וחומרים ${inbox ? html`<span class="count" title="חומרים שלא שויכו לקורס">${inbox}</span>` : ''}</a>
+      <a href="#/progress" ${active(/^\/progress/)}><span class="nav-ico" aria-hidden="true">◔</span>תרגול והתקדמות</a>
+      <a href="#/tasks" ${active(/^\/tasks|^\/calendar/)}><span class="nav-ico" aria-hidden="true">✓</span>מטלות ומבחנים</a>
     </nav>
     ${visible.map(s => html`<section class="nav-sem">
       <h2 class="nav-head"><a href="#/semester/${s.id}" ${active(new RegExp(`^/semester/${s.id}$`))}>${byId('years', s.year_id)?.name} · ${s.name}</a>${s.status !== 'active' ? html` <span class="muted small">(${s.status === 'planned' ? 'עתידי' : 'הסתיים'})</span>` : ''}</h2>
@@ -87,7 +94,7 @@ function renderSidebar() {
     ${!sems.length ? html`<a class="nav-add" href="#/welcome">+ הגדרת סמסטר ראשון</a>` : ''}
     <nav class="nav nav-foot" aria-label="מערכת">
       <a href="#/trash" ${active(/^\/trash/)}><span class="nav-ico" aria-hidden="true">♻</span>סל מחזור</a>
-      <a href="#/settings" ${active(/^\/settings/)}><span class="nav-ico" aria-hidden="true">⚙</span>גיבוי והגדרות</a>
+      <a href="#/settings" ${active(/^\/settings/)}><span class="nav-ico" aria-hidden="true">⚙</span>הגדרות</a>
     </nav>
     <div class="theme-switch" role="group" aria-label="ערכת צבעים">${[['light', 'בהיר'], ['dark', 'כהה'], ['system', 'אוטומטי']].map(([k, l]) => html`<button type="button" data-theme-set="${k}" aria-pressed="${theme === k}">${l}</button>`)}</div>`);
   sb.querySelectorAll('[data-theme-set]').forEach(b => { b.onclick = () => { setTheme(b.dataset.themeSet); renderSidebar(); }; });
@@ -95,13 +102,13 @@ function renderSidebar() {
   if (t) t.onclick = () => { localStorage.setItem('show-all-semesters', showAll ? '0' : '1'); renderSidebar(); };
 }
 
-export const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#16151d" stroke="#3a3748"/><rect x="9" y="33" width="46" height="13" rx="4" fill="#d7f04a" transform="rotate(-8 32 39.5)"/><rect x="17" y="13" width="8.5" height="31" rx="2.5" fill="#fff"/><path d="M33 13h8.5v24.5c0 6.4-4.6 10.5-10.6 10.5H29v-8h1.6c1.6 0 2.4-.9 2.4-2.6z" fill="#fff"/><circle cx="50" cy="16" r="4.5" fill="#8f82ff"/></svg>`;
-export function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem('ijos-theme', t); }
+export const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#5b3df5"/><path d="M42 20.5c-2.6-2.4-6.2-3.8-10.3-3.8-6.4 0-11 3.4-11 8.4 0 4.6 3.4 6.8 9.6 8.2l2.6.6c3.6.8 4.9 1.7 4.9 3.4 0 1.9-2 3.2-5.2 3.2-3.5 0-6.5-1.4-8.7-3.8l-4.4 4.6c3 3.2 7.6 5 12.9 5 7 0 11.8-3.6 11.8-9 0-4.6-3-7-9.6-8.5l-2.7-.6c-3.3-.8-4.6-1.6-4.6-3.1 0-1.7 1.8-2.8 4.6-2.8 2.7 0 5 .9 6.8 2.6z" fill="#fff"/><circle cx="48" cy="46" r="5" fill="#ffd84d"/></svg>`;
+export function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem('smarto-theme', t); }
 
 // ---- global wiring ----
 async function boot() {
   try { await reload(); } catch (e) {
-    $('#main').innerHTML = str(html`<div class="empty error-state"><h1>אין חיבור ל־IJOS</h1><p>החלון השחור של IJOS כנראה נסגר. הפעילו אותו שוב (start-ijos.cmd) ולחצו על ניסיון חוזר.</p><button class="btn" data-reload>ניסיון חוזר</button></div>`);
+    $('#main').innerHTML = str(html`<div class="empty error-state"><h1>אין חיבור ל־Smarto</h1><p>החלון השחור של Smarto כנראה נסגר. הפעילו אותו שוב (start-smarto.cmd) ולחצו על ניסיון חוזר.</p><button class="btn" data-reload>ניסיון חוזר</button></div>`);
     $('[data-reload]').onclick = () => location.reload();
     return;
   }

@@ -48,7 +48,8 @@ export async function settings(root) {
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   const theme = document.documentElement.dataset.theme;
   const sample = all('semesters').some(x => x.sample) || all('projects').some(x => x.sample && !x.deleted_at);
-  root.innerHTML = str(html`<div class="page"><header class="page-head"><div><h1>גיבוי והגדרות</h1></div></header>
+  root.innerHTML = str(html`<div class="page"><header class="page-head"><div><h1>הגדרות</h1></div></header>
+    <nav class="card settings-links" aria-label="אזורי הגדרות"><a class="btn" href="#/settings/ai">המורה ו-AI</a><a class="btn" href="#/settings/packages">חבילות לימודים</a><a class="btn" href="#/settings/system">קבצים ועיבוד</a><a class="btn" href="#/calendar">לוח שנה</a></nav>
     <section class="card"><h2 class="card-title">שלי</h2><div class="form-grid">
       <label>מה אני לומד/ת (מופיע בדף הבית)<input id="program" dir="auto" value="${S.data.settings.program || ''}" placeholder="למשל: מדעי המחשב, תואר ראשון"></label>
       <fieldset><legend>ערכת צבעים</legend><div class="seg" role="group">${[['light', 'בהיר'], ['dark', 'כהה'], ['system', 'אוטומטי']].map(([k, l]) => html`<label class="seg-item"><input type="radio" name="theme" value="${k}" ${theme === k ? raw('checked') : ''} data-change="theme"> ${l}</label>`)}</div></fieldset></div>
@@ -68,16 +69,16 @@ export async function settings(root) {
       <input type="file" id="restore-file" accept=".zip,.db" aria-label="קובץ גיבוי"> <div id="restore-out"></div></section>
     <section class="card"><h2 class="card-title">בדיקת קבצים</h2><p>בודק שכל קובץ שמופיע ברשומות קיים בתיקיית הנתונים.</p><button class="btn" data-act="integrity">בדיקה</button><div id="integrity-out"></div></section>
     <section class="card"><h2 class="card-title">תזכורות והתראות: איך זה עובד</h2>
-      <ul><li>תזכורות מוצגות <strong>רק כש־IJOS פתוח בדפדפן</strong>: בפס התזכורות למעלה, ואם תאשרו גם כהתראה של מערכת ההפעלה.</li>
+      <ul><li>תזכורות מוצגות <strong>רק כש־Smarto פתוח בדפדפן</strong>: בפס התזכורות למעלה, ואם תאשרו גם כהתראה של מערכת ההפעלה.</li>
         <li>אם האפליקציה או הדפדפן סגורים, לא תופיע התראה. התזכורות שהוחמצו יוצגו בפתיחה הבאה, עד שתסגרו או תדחו אותן.</li>
         <li>הבדיקה מתבצעת כל 30 שניות. כל הזמנים לפי שעון ירושלים.</li></ul>
       <p>התראות דפדפן: <strong>${{ granted: 'מאושרות', denied: 'חסומות (אפשר לשנות בהגדרות האתר בדפדפן)', default: 'לא הוגדרו', unsupported: 'לא נתמכות בדפדפן הזה' }[perm]}</strong>
         ${perm === 'default' ? html`<button class="btn btn-sm" data-act="notif">אישור התראות</button>` : ''}${perm === 'granted' ? html`<button class="btn btn-sm" data-act="test-notif">התראת ניסיון</button>` : ''}</p></section>
-    <section class="card"><h2 class="card-title">על המערכת</h2><p class="small"><strong dir="ltr">IJOS</strong> · Ido Joffe's OS · גרסה <bdi dir="ltr">${S.data.meta.version}</bdi> · מבנה נתונים ${S.data.meta.schema}</p><p class="small">פועל מקומית בכתובת <bdi dir="ltr" class="mono">http://127.0.0.1:${S.data.meta.port}</bdi>. אין חשבון, אין ענן ואין שליחת נתונים לשירותים חיצוניים. גודל קובץ מרבי לייבוא: <bdi dir="ltr">${S.data.meta.maxUploadMb} MB</bdi>.</p></section></div>`);
+    <section class="card"><h2 class="card-title">על המערכת</h2><p class="small"><strong dir="ltr">Smarto</strong> · גרסה <bdi dir="ltr">${S.data.meta.version}</bdi> · מבנה נתונים ${S.data.meta.schema}</p><p class="small">פועל מקומית בכתובת <bdi dir="ltr" class="mono">http://127.0.0.1:${S.data.meta.port}</bdi>. אין חשבון ואין ענן. נשלח החוצה רק מה שאתם מאשרים: קטעי חומר, הנחיות ותשובות לספק ה-AI שבחרתם (פירוט בכל שיחה ובהגדרות AI). מפתחות API נשמרים בקובץ secrets.json בתיקיית הנתונים ולא נכנסים לגיבוי. גודל קובץ מרבי לייבוא: <bdi dir="ltr">${S.data.meta.maxUploadMb} MB</bdi>.</p></section></div>`);
   bind(root, {
     backup: async () => { toast('יוצר גיבוי…'); const b = await api('POST', '/api/backup'); toast(`נוצר גיבוי (${fmtSize(b.size)}, ${b.manifest.files} קבצים)`); location.href = `/api/download/backup/${encodeURIComponent(b.name)}`; },
     notif: async () => { await Notification.requestPermission(); await settings(root); },
-    'test-notif': () => new Notification('IJOS', { body: 'כך תיראה תזכורת.', lang: 'he', dir: 'rtl', icon: '/favicon.svg' }),
+    'test-notif': () => new Notification('Smarto', { body: 'כך תיראה תזכורת.', lang: 'he', dir: 'rtl', icon: '/favicon.svg' }),
     theme: async el => { setTheme(el.value); await refresh(); },
     'sample-load': async () => { await api('POST', '/api/sample'); toast('נתוני הדוגמה נטענו'); await reload(); location.hash = '#/'; },
     'sample-del': async () => { if (!(await confirmDlg('מחיקת נתוני הדוגמה', 'כל הקורסים, החומרים והפרויקטים שמסומנים "דוגמה" יימחקו לצמיתות. הנתונים שלכם לא יושפעו.', 'מחיקה'))) return; const r = await api('DELETE', '/api/sample'); toast(`נמחקו נתוני הדוגמה (${r.removed_courses} קורסים)`); await refresh(); },

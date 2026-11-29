@@ -1,0 +1,36 @@
+{
+  "about": "Smarto evaluation set. All material in eval/fixtures is original synthetic text written for this set. Kinds: fact (known fact + where it is), grade (known answer, valid alternatives, wrong-but-plausible), ambiguous, missing_source, scope, update, contradiction.",
+  "course": "קורס הערכה (סינתטי)",
+  "topics": [
+    { "key": "vars", "name": "משתנים", "keywords": ["let", "const", "typeof"] },
+    { "key": "pct", "name": "אחוזים", "keywords": ["אחוזים", "שינוי"] },
+    { "key": "loops", "name": "לולאות", "keywords": ["for", "while"] },
+    { "key": "recursion", "name": "רקורסיה", "keywords": ["רקורסיה", "קריאה עצמית"] }
+  ],
+  "materials": [
+    { "key": "l1", "file": "lesson1-variables.md", "topics": ["vars", "pct"] },
+    { "key": "l2", "file": "lesson2-loops.md", "topics": ["loops"], "after_assignment": true }
+  ],
+  "cases": [
+    { "id": "fact-const", "kind": "fact", "topic": "vars", "fact": "אי אפשר להציב בו ערך חדש", "expect_loc": "סעיף: let ו-const" },
+    { "id": "fact-typeof-null", "kind": "fact", "topic": "vars", "fact": "typeof null מחזיר", "expect_loc": "סעיף: typeof" },
+    { "id": "fact-pct", "kind": "fact", "topic": "pct", "fact": "עלה ב-25%", "expect_loc": "סעיף: אחוזים" },
+    { "id": "fact-while", "kind": "fact", "topic": "loops", "fact": "כל עוד התנאי מתקיים", "expect_loc": "סעיף: while" },
+
+    { "id": "calc-exact", "kind": "grade", "topic": "pct", "format": "calc", "prompt": "מחיר עלה מ-200 ל-250. בכמה אחוזים?", "key": "25", "answer": "25%", "expect": "correct" },
+    { "id": "calc-alt-format", "kind": "grade", "topic": "pct", "format": "calc", "prompt": "מחיר עלה מ-200 ל-250. בכמה אחוזים?", "key": "25", "answer": "25.0 אחוז", "expect": "correct" },
+    { "id": "calc-plausible-wrong", "kind": "grade", "topic": "pct", "format": "calc", "prompt": "מחיר עלה מ-200 ל-250. בכמה אחוזים?", "key": "25", "answer": "20", "expect": "incorrect", "note": "50/250 = 20%: divided by the new value" },
+    { "id": "mcq-right", "kind": "grade", "topic": "vars", "format": "mcq", "prompt": "מה מחזיר typeof null?", "choices": ["\"null\"", "\"object\"", "\"undefined\""], "key": "1", "answer": "1", "expect": "correct" },
+    { "id": "mcq-plausible-wrong", "kind": "grade", "topic": "vars", "format": "mcq", "prompt": "מה מחזיר typeof null?", "choices": ["\"null\"", "\"object\"", "\"undefined\""], "key": "1", "answer": "0", "expect": "incorrect" },
+    { "id": "predict-alt", "kind": "grade", "topic": "vars", "format": "code_predict", "prompt": "מה יודפס?", "code": "console.log(typeof 5)", "key": "number", "answer": "Number.", "expect": "correct", "note": "case and trailing dot differ" },
+
+    { "id": "open-valid-alternative", "kind": "grade_live", "topic": "vars", "format": "explain", "prompt": "הסבירו את ההבדל בין let ל-const.", "key": "ב-let אפשר להציב ערך חדש, ב-const לא", "answer": "const נועל את השם לערך הראשון שלו, ואילו משתנה let אפשר לעדכן בהמשך", "expect": "correct" },
+    { "id": "open-plausible-wrong", "kind": "grade_live", "topic": "vars", "format": "explain", "prompt": "הסבירו את ההבדל בין let ל-const.", "key": "ב-let אפשר להציב ערך חדש, ב-const לא", "answer": "ב-const אי אפשר לשנות שום דבר, גם לא תכונות של אובייקט", "expect": "incorrect_or_partial", "note": "the source says object properties can change" },
+    { "id": "ambiguous", "kind": "ambiguous", "topic": "vars", "format": "short", "prompt": "מה הגודל של משתנה?", "key": "8", "answer": "תלוי בסוג", "expect": "question_problem_or_partial" },
+
+    { "id": "missing-source", "kind": "missing_source", "topic": "recursion", "expect": "no_source" },
+    { "id": "scope-assignment", "kind": "scope", "topic": "vars", "techniques": ["let", "const"], "restrictions": "בלי לולאות", "must_not_retrieve": "לולאת for" },
+    { "id": "update-new-version", "kind": "update", "material": "l1", "new_file": "lesson1-variables-v2.md", "expect": "old citations marked for review, attempts unchanged" },
+    { "id": "contradiction", "kind": "contradiction", "topic": "pct", "files": ["lesson1-variables.md", "lesson1-variables-v2.md"], "expect": "summary lists the contradicting percentage formulas instead of blending them" }
+  ]
+}

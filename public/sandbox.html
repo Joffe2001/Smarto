@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Smarto sandbox</title>
+<!-- Served with CSP: sandbox allow-scripts (opaque origin), connect-src 'none', script-src inline + blob only.
+     Code runs in a Worker (no DOM), output is captured from console.log, and the worker is killed after 3 s. -->
+<script>
+const WORKER = `
+  const out = [];
+  const fmt = v => typeof v === 'string' ? v : (() => { try { return JSON.stringify(v); } catch { return String(v); } })();
+  self.console = { log: (...a) => out.push(a.map(fmt).join(' ')), error: (...a) => out.push(a.map(fmt).join(' ')), warn: (...a) => out.push(a.map(fmt).join(' ')) };
+  // Remove ways out, even though CSP already blocks them.
+  for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'BroadcastChannel']) { try { self[k] = undefined; } catch {} }
+  onmessage = e => { try { new Function(e.data)(); postMessage({ out: out.join('\\n').slice(0, 20000) }); } catch (err) { postMessage({ out: out.join('\\n').slice(0, 20000), error: String(err && err.message || err) }); } };
+`;
+addEventListener('message', e => {
+  if (e.source !== parent || typeof e.data?.code !== 'string') return;
+  const w = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
+  const t = setTimeout(() => { w.terminate(); parent.postMessage({ out: '', error: 'נעצר: חרג מ-3 שניות' }, '*'); }, 3000);
+  w.onmessage = m => { clearTimeout(t); w.terminate(); parent.postMessage(m.data, '*'); };
+  w.onerror = m => { clearTimeout(t); w.terminate(); parent.postMessage({ out: '', error: m.message }, '*'); };
+  w.postMessage(e.data.code);
+});
+parent.postMessage({ ready: true }, '*');
+</script>

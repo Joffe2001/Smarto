@@ -1,3 +1,4 @@
+import * as L from './learn.js';
 import { html, raw, str, dialog, toast, api, errorToast, options, KIND_ICON, SOURCE } from '../util.js';
 import { PALETTE } from './onboard.js';
 import { S, T, byId, courseName, topicsOf, create, patch, unlink, nextAction, autosave } from '../store.js';
@@ -94,12 +95,12 @@ export function importShared(s) {
 }
 
 // ---------------- course ----------------
-const TABS = [['materials', 'חומרים ותיקיות'], ['topics', 'נושאים'], ['lessons', 'שיעורים'], ['assignments', 'מטלות'], ['exams', 'מבחנים']];
-const BODY = { materials, topics: topicsTab, lessons: lessonsTab, assignments: asgTab, exams: examsTab };
+const TABS = [['learn', 'ללמוד ונושאים'], ['materials', 'חומרים ותיקיות'], ['topics', 'עריכת נושאים'], ['lessons', 'שיעורים'], ['assignments', 'מטלות'], ['exams', 'מבחנים']];
+const BODY = { learn: c => ({ html: html`<div class="actions">${Object.entries(L.MODES).map(([k, l]) => html`<a class="btn ${k === 'learn' ? 'btn-primary' : ''}" href="#/learn?course=${c.id}&mode=${k}">${l}</a>`)}</div><div id="facts" class="loading" aria-busy="true"></div>`, mount: root => L.slot(root, '#facts', () => L.topicsFacts(c), L.topicsFactsHandlers) }), materials, topics: topicsTab, lessons: lessonsTab, assignments: asgTab, exams: examsTab };
 export function course(root, [id, tab], query) {
   const c = byId('courses', id);
   if (!c || c.deleted_at) throw new Error('הקורס לא נמצא');
-  if (!BODY[tab]) tab = 'materials'; // also old links such as #/course/1/overview
+  if (!BODY[tab]) tab = 'learn'; // also old links such as #/course/1/overview
   const part = BODY[tab](c, query);
   const syllabus = byId('resources', c.syllabus_resource_id);
   root.innerHTML = str(html`<div class="page">

@@ -1,7 +1,7 @@
 // SQLite storage (built into Node 22.13+/24 as node:sqlite). One file: <data folder>/study.db
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -57,6 +57,7 @@ export function openDb(file) {
   db.exec(SCHEMA);
   if (v < 2) migrateTo2(db, v === 0);
   if (v < 3) migrateTo3(db);
+  if (v < 4) migrateTo4(db);
   return db;
 }
 
@@ -96,6 +97,60 @@ function migrateTo3(db) {
     db.exec('CREATE TABLE IF NOT EXISTS summary_folders (id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL, parent_id INTEGER, name TEXT NOT NULL, sort INTEGER DEFAULT 0, deleted_at TEXT, created_at TEXT, updated_at TEXT)');
     addCol(db, 'summary_chapters', 'folder_id INTEGER');
     db.exec('PRAGMA user_version=3');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// v4 (Smarto): packages, located chunks, jobs, topic coverage facts, assignment scope snapshots, tutoring, evidence, usage.
+// Additive only: no existing column or row is changed, so v3 data keeps working and a v3 backup still restores.
+function migrateTo4(db) {
+  db.exec('BEGIN');
+  try {
+    // Package provenance on structure rows. pkg_base = the values the package last provided (3-way merge on update).
+    for (const t of ['years', 'semesters', 'courses', 'topics']) { addCol(db, t, "pkg TEXT DEFAULT ''"); addCol(db, t, "pkg_ref TEXT DEFAULT ''"); addCol(db, t, 'pkg_base TEXT'); }
+    addCol(db, 'semesters', 'collapsed INTEGER DEFAULT 0');
+    addCol(db, 'courses', "choice TEXT DEFAULT ''"); // "group:option" for specialization courses
+    // Topic coverage: planned (package/syllabus) and taught (learner confirmed) are stored; present/practiced/mastery are derived.
+    addCol(db, 'topics', "origin TEXT DEFAULT 'user'"); // official | inferred | enrichment | user
+    addCol(db, 'topics', 'planned INTEGER DEFAULT 0');
+    addCol(db, 'topics', "planned_week TEXT DEFAULT ''");
+    addCol(db, 'topics', 'taught_at TEXT');
+    addCol(db, 'topics', 'taught_lesson_id INTEGER');
+    addCol(db, 'topics', "objectives TEXT DEFAULT '[]'");
+    addCol(db, 'topics', "prerequisites TEXT DEFAULT '[]'");
+    addCol(db, 'topics', "source_note TEXT DEFAULT ''");
+    addCol(db, 'topics', "summary_md TEXT DEFAULT ''");
+    addCol(db, 'topics', "keywords TEXT DEFAULT '[]'");
+    // Extraction state per resource: what was processed, how well, and whether the learner reviewed it.
+    addCol(db, 'resources', 'chunked_sha TEXT');
+    addCol(db, 'resources', 'coverage TEXT');
+    addCol(db, 'resources', 'extract_reviewed INTEGER DEFAULT 0');
+    addCol(db, 'resources', "gen_kind TEXT DEFAULT ''"); // topic_short | topic_detailed | exam_sheet | master (generated summaries)
+    addCol(db, 'resources', 'gen_topic_id INTEGER');
+    addCol(db, 'resources', "citations TEXT DEFAULT '[]'");
+    addCol(db, 'resources', 'gen_body TEXT'); // body as generated; differs from body once the learner edits it
+    addCol(db, 'resources', 'stale INTEGER DEFAULT 0');
+    addCol(db, 'resources', 'aligned_resource_id INTEGER'); // recording -> slide deck it was aligned with
+    addCol(db, 'proposals', 'resource_id INTEGER');
+    addCol(db, 'proposals', "kind TEXT DEFAULT ''");
+    addCol(db, 'lessons', 'number INTEGER');
+    db.exec(`
+CREATE TABLE IF NOT EXISTS packages (id INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL, version TEXT NOT NULL, name TEXT NOT NULL, manifest TEXT NOT NULL, choices TEXT DEFAULT '{}', installed_at TEXT, updated_at TEXT, removed_at TEXT);
+CREATE TABLE IF NOT EXISTS chunks (id INTEGER PRIMARY KEY, resource_id INTEGER NOT NULL, blob_sha TEXT, ord INTEGER NOT NULL, loc_type TEXT NOT NULL, loc TEXT NOT NULL, loc_json TEXT DEFAULT '{}', heading TEXT DEFAULT '', text TEXT NOT NULL, created_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_chunks_res ON chunks(resource_id, blob_sha);
+CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, resource_id INTEGER, status TEXT DEFAULT 'queued', progress REAL DEFAULT 0, message TEXT DEFAULT '', error TEXT DEFAULT '', attempts INTEGER DEFAULT 0, input_sha TEXT, options TEXT DEFAULT '{}', result TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS topic_detections (id INTEGER PRIMARY KEY, resource_id INTEGER NOT NULL, course_id INTEGER, name TEXT NOT NULL, topic_id INTEGER, chunk_ids TEXT DEFAULT '[]', method TEXT DEFAULT 'heading', status TEXT DEFAULT 'pending', created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS assignment_scopes (id INTEGER PRIMARY KEY, assignment_id INTEGER NOT NULL, version INTEGER NOT NULL, topics TEXT DEFAULT '[]', techniques TEXT DEFAULT '[]', restrictions TEXT DEFAULT '', source_refs TEXT DEFAULT '[]', reason TEXT DEFAULT '', created_at TEXT, UNIQUE(assignment_id, version));
+CREATE TABLE IF NOT EXISTS sessions (id INTEGER PRIMARY KEY, course_id INTEGER, topic_id INTEGER, assignment_id INTEGER, scope_version INTEGER, mode TEXT DEFAULT 'learn', scope TEXT DEFAULT 'course', minutes INTEGER DEFAULT 15, status TEXT DEFAULT 'active', step TEXT DEFAULT 'start', next_step TEXT DEFAULT '', current_question_id INTEGER, hint_level INTEGER DEFAULT 0, provider TEXT DEFAULT '', created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, role TEXT NOT NULL, kind TEXT DEFAULT 'text', content TEXT NOT NULL, citations TEXT DEFAULT '[]', label TEXT DEFAULT '', provider TEXT DEFAULT '', model TEXT DEFAULT '', created_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(session_id);
+CREATE TABLE IF NOT EXISTS questions (id INTEGER PRIMARY KEY, course_id INTEGER, topic_id INTEGER, session_id INTEGER, assignment_id INTEGER, format TEXT NOT NULL, skill TEXT DEFAULT '', prompt TEXT NOT NULL, choices TEXT DEFAULT '[]', answer_key TEXT DEFAULT '', accepted TEXT DEFAULT '[]', rubric TEXT DEFAULT '', explanation TEXT DEFAULT '', code TEXT DEFAULT '', difficulty INTEGER DEFAULT 1, citations TEXT DEFAULT '[]', source_shas TEXT DEFAULT '[]', enrichment INTEGER DEFAULT 0, status TEXT DEFAULT 'active', status_reason TEXT DEFAULT '', variant_of INTEGER, origin TEXT DEFAULT '', created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS attempts (id INTEGER PRIMARY KEY, question_id INTEGER NOT NULL, session_id INTEGER, topic_id INTEGER, answer TEXT DEFAULT '', verdict TEXT DEFAULT 'ungraded', hints_used INTEGER DEFAULT 0, independent INTEGER DEFAULT 1, difficulty INTEGER DEFAULT 1, format TEXT DEFAULT '', misconceptions TEXT DEFAULT '[]', feedback TEXT DEFAULT '', grader TEXT DEFAULT '', source_shas TEXT DEFAULT '[]', retrieval INTEGER DEFAULT 0, disputed INTEGER DEFAULT 0, dispute_note TEXT DEFAULT '', voided INTEGER DEFAULT 0, void_reason TEXT DEFAULT '', regraded_from TEXT, created_at TEXT, updated_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_att_topic ON attempts(topic_id);
+CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, purpose TEXT DEFAULT '', session_id INTEGER, input_tokens INTEGER DEFAULT 0, output_tokens INTEGER DEFAULT 0, cost_usd REAL, status TEXT DEFAULT 'ok', error TEXT DEFAULT '', shared_summary TEXT DEFAULT '', created_at TEXT);
+CREATE TABLE IF NOT EXISTS progress_resets (id INTEGER PRIMARY KEY, scope TEXT NOT NULL, ref_id INTEGER, before TEXT, created_at TEXT);
+`);
+    db.exec('PRAGMA user_version=4');
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }

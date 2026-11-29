@@ -161,7 +161,7 @@ export function reminderBar(notify = false) {
       if (notified.has(k)) continue;
       notified.add(k);
       const info = targetInfo(r.target_type, r.target_id);
-      new Notification('IJOS · תזכורת', { body: `${r.label || info.title}${info.date ? ` · ${fmtDateTime(info.date, info.time)}` : ''}`, tag: k, lang: 'he', dir: 'rtl' });
+      new Notification('Smarto · תזכורת', { body: `${r.label || info.title}${info.date ? ` · ${fmtDateTime(info.date, info.time)}` : ''}`, tag: k, lang: 'he', dir: 'rtl' });
     }
     sessionStorage.setItem('notified', JSON.stringify([...notified]));
   }

@@ -20,7 +20,7 @@ export class ApiError extends Error { constructor(status, body) { super(body?.er
 export async function api(method, url, body, headers = {}) {
   const isRaw = body instanceof Blob || body instanceof ArrayBuffer;
   const res = await fetch(url, {
-    method, headers: { 'x-ijos': '1', ...(body && !isRaw ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    method, headers: { 'x-smarto': '1', ...(body && !isRaw ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: body == null ? undefined : isRaw ? body : JSON.stringify(body),
   });
   const data = res.headers.get('content-type')?.includes('json') ? await res.json() : null;

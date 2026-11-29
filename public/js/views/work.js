@@ -1,3 +1,4 @@
+import * as L from './learn.js';
 // Assignments, exams, calendar and the assignments list.
 import { html, raw, str, api, dialog, toast, STATUS, STATUS_ORDER } from '../util.js';
 import { md } from '../md.js';
@@ -43,6 +44,7 @@ export function assignment(root, [id]) {
     ${a.status === 'ready' ? html`<aside class="notice notice-warn"><strong>מוכן להגשה ≠ הוגש.</strong> כשתגישו בפועל במערכת הקורס, לחצו "הוגש" ורשמו את מועד ההגשה.</aside>` : ''}
     ${a.status === 'submitted' || a.status === 'graded' ? html`<aside class="notice notice-ok">הוגש ${a.submitted_at ? fmtStamp(a.submitted_at) : ''}${a.confirmation ? html` · אישור: <bdi>${a.confirmation}</bdi>` : ''}${a.grade ? html` · ציון: <strong>${a.grade}</strong>` : ''}</aside>` : ''}
 
+    <div id="scope-slot" class="loading" aria-busy="true"></div>
     <section class="card card-accent"><h2 class="card-title"><label for="next-action">הפעולה הבאה</label></h2>
       <input id="next-action" class="input-lg" name="next_action" dir="auto" value="${a.next_action}" placeholder="פעולה קונקרטית, למשל: להשלים את שאלה 3" data-change="field" data-table="assignments" data-id="${a.id}">
       ${!a.next_action && next ? html`<p class="hint">כרגע מוצג בדף הבית הצעד הפתוח הראשון ברשימה: "<span dir="auto">${next}</span>"</p>` : ''}</section>
@@ -77,6 +79,7 @@ export function assignment(root, [id]) {
   </div>`);
 
   mountMd(root, 'assignments', a, [['a-instr', 'instructions_md'], ['a-notes', 'notes_md'], ['a-draft', 'draft_md'], ['a-feedback', 'feedback_md']]);
+  if (a.course_id) L.slot(root, '#scope-slot', () => L.scopeSection(a), { scope: () => L.editScope(a) }); else root.querySelector('#scope-slot')?.remove();
   bind(root, {
     ...fieldHandlers, ...checklistHandlers, ...reminderHandlers,
     undelete: async () => { await api('POST', `/api/rows/assignments/${a.id}/restore`); await refresh(); },

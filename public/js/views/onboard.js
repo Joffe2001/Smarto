@@ -7,7 +7,7 @@ import { PLANS, matchPlan } from '../plans.js';
 
 export const PALETTE = ['#4f3df0', '#e2562f', '#1d9a6c', '#d6409f', '#2f7de2', '#c98a00', '#7a4fd6', '#0f8f9e'];
 const done = () => api('PUT', '/api/settings/onboarded', { value: '1' });
-const logoHead = () => html`<div class="onboard-logo">${raw(LOGO)}<div><p class="eyebrow" dir="ltr">IJOS · Ido Joffe's OS</p><p class="muted small" style="margin:0">הכול נשמר רק במחשב שלך. בלי חשבון ובלי ענן.</p></div></div>`;
+const logoHead = () => html`<div class="onboard-logo">${raw(LOGO)}<div><p class="eyebrow" dir="ltr">Smarto</p><p class="muted small" style="margin:0">הכול נשמר רק במחשב שלך. בלי חשבון ובלי ענן.</p></div></div>`;
 
 export function welcome(root, _, query) {
   const step = Number(query.get('step')) || 1;
@@ -65,7 +65,7 @@ export function welcome(root, _, query) {
 
   // step 3: materials
   root.innerHTML = str(html`<div class="onboard">${head}<h1>יש כבר חומרים?</h1>
-    <p class="hero-date">מצגות, סיכומים, קבצי Word ו־Excel, PDF וקבצי HTML. הקבצים המקוריים לא זזים ולא משתנים: IJOS שומר עותק משלו.</p>${stepper}
+    <p class="hero-date">מצגות, סיכומים, קבצי Word ו־Excel, PDF וקבצי HTML. הקבצים המקוריים לא זזים ולא משתנים: Smarto שומר עותק משלו.</p>${stepper}
     <div class="choice">
       <button type="button" data-act="files"><strong>ייבוא קבצים</strong><span class="small muted">בוחרים קבצים, ואז משייכים אותם לקורס. אפשר גם לגרור קבצים לכל מקום בחלון.</span></button>
       <button type="button" data-act="finish"><strong>מתחילים ריק</strong><span class="small muted">אפשר לייבא בכל רגע מכל קורס, או דרך "+ הוספה מהירה".</span></button>

@@ -1,3 +1,4 @@
+import * as L from './learn.js';
 // Study workspace: a resource (file/note/link) beside notes, another material or details.
 import { html, raw, str, api, dialog, toast, options, parseTags, KIND, KIND_ICON, ROLE, SOURCE, sourceBadge } from '../util.js';
 import { md } from '../md.js';
@@ -40,6 +41,7 @@ export async function workspace(root, [id], query) {
         <div class="seg seg-sm" role="group" aria-label="פריסה">${[['split', 'מפוצל'], ['main', 'רק החומר'], ['stack', 'זה מעל זה']].map(([k, l]) => html`<button class="seg-item ${layout === k ? 'on' : ''}" data-act="layout" data-v="${k}" aria-pressed="${layout === k}">${l}</button>`)}</div>
       </div>
     </header>
+    ${r.blob_sha ? html`<div id="extract-slot" class="loading" aria-busy="true"></div>` : ''}
     <form class="resume-bar" data-submit="noop" aria-label="מיקום והצעד הבא">
       <label>איפה עצרתי <input name="position" dir="auto" value="${act?.position || ''}" placeholder="${r.kind === 'pdf' ? 'למשל: עמוד 12' : 'למשל: שקף 8 / שאלה 3'}" data-change="act"></label>
       <label class="grow">הצעד הבא <input name="next_step" dir="auto" value="${act?.next_step || ''}" placeholder="מה הדבר הראשון לעשות כשאחזור? למשל: לפתור תרגיל 4" data-change="act"></label>
@@ -66,6 +68,7 @@ export async function workspace(root, [id], query) {
     ...sideHandlers(r, { notes, sources }),
   };
   bind(root, handlers);
+  if (r.blob_sha) L.slot(root, '#extract-slot', () => L.extractionPanel(r), L.extractionHandlers(r, () => workspace(root, [id], query)), el => L.extractionMount(el, r));
   mountViewer(root.querySelector('.pane-main'), r, act, { editable: true });
   if (panel === 'side' && sideId) { const sr = byId('resources', sideId); if (sr && !sr.deleted_at) full('resources', sideId).then(x => mountViewer(root.querySelector('#side-viewer'), x, activityOf('resource', x.id), { editable: x.kind === 'note' })); }
   if (panel === 'notes' && sideId && byId('resources', sideId)?.kind === 'note' && r.kind !== 'note') full('resources', sideId).then(x => mountViewer(root.querySelector('#side-viewer'), x, null, { editable: true, compact: true }));

@@ -1,6 +1,7 @@
 import { html, str, KIND_ICON } from '../util.js';
 import { S, T, byId, courses, courseName, patch, nextAction } from '../store.js';
 import { bind, refresh, quickCapture, pickFiles, statusPill, dueLabel, empty } from '../ui.js';
+import { nextPanel, slot } from './learn.js';
 import { today, nowStamp, dueStamp, isOverdue, addDays, fmtDateTime, relDay, fmtIso } from '../time.js';
 
 const greeting = n => { const h = +n.slice(11, 13); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; };
@@ -28,8 +29,9 @@ export function dashboard(root) {
 
   root.innerHTML = str(html`
   <div class="page">
+    <div id="learn-next" class="loading" aria-busy="true"></div>
     <section class="hero">
-      <div class="hero-hello"><p class="eyebrow">${program ? html`<bdi>${program}</bdi>` : 'IJOS'}</p><h1 class="hl">${greeting(now)}</h1>
+      <div class="hero-hello"><p class="eyebrow">${program ? html`<bdi>${program}</bdi>` : 'Smarto'}</p><h1 class="hl">${greeting(now)}</h1>
         <p class="hero-date">${fmtDateTime(t)} · שעון ירושלים</p>
         <div class="actions"><button class="btn" data-act="cap" data-kind="note">+ פתק</button><button class="btn" data-act="file">+ קובץ</button></div></div>
       <div class="focus" aria-labelledby="h-focus">${focusTitle ? html`<p class="eyebrow">${focus ? focus.label : 'להמשיך מאיפה שעצרתי'}</p><h2 id="h-focus" dir="auto">${focusTitle}</h2>
@@ -76,6 +78,7 @@ export function dashboard(root) {
     </div>
   </div>`);
 
+  slot(root, '#learn-next', nextPanel);
   bind(root, {
     cap: el => quickCapture(el.dataset.kind),
     file: () => pickFiles({}),

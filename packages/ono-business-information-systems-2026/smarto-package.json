@@ -1,0 +1,134 @@
+{
+  "format": "smarto-package/1",
+  "id": "ono-business-information-systems-2026",
+  "version": "1.0.0",
+  "name": "מנהל עסקים, התמחות במערכות מידע (B.A) · הקריה האקדמית אונו · תשפ״ז",
+  "description": "מבנה התואר לפי מאזן הלימודים שפורסם, ונושאים רשמיים לשני קורסים שיש להם סילבוס זמין (מבוא למערכות מידע, משפט עסקי). אין כאן קבצי קורס, שמות מרצים, תאריכי מבחנים או דרישות מטלה. שנה א׳ סמסטר א׳ פעיל; שאר הסמסטרים מותקנים כעתידיים ומקופלים. ההתמחות לא נבחרת אוטומטית.",
+  "language": "he",
+  "institution": "הקריה האקדמית אונו",
+  "program": "B.A מנהל עסקים - התמחות במערכות מידע",
+  "compatibility": { "smarto_min": "2.0.0" },
+  "provenance": {
+    "compiled_at": "2026-11-29",
+    "compiled_by": "Smarto contributors, from documents the student provided",
+    "sources": [
+      { "id": "src-balance", "title": "מאזן לימודים - B.A מנהל עסקים - התמחות במערכות מידע (תשפ״ז – 2026)", "kind": "curriculum", "file_name": "מאזן לימודים - תואר ראשון במנהל עסקים התמחות במערכות מידע ערב.pdf", "bundled": false, "notes": "מסמך מאזן נקודות זכות לתואר, לא סילבוס שבועי. במסמך: ״ט.ל.ח״ ו״התוכנית כפופה לשינויים״." },
+      { "id": "src-is-syllabus", "title": "סילבוס: מבוא למערכות מידע, תשפ״ז סמסטר א׳", "kind": "syllabus", "bundled": false, "notes": "נושאי המפגשים 1–12 נלקחו מ״תכנית המפגשים״. בסילבוס: ״יתכנו שינויים ועדכונים במהלך הקורס״." },
+      { "id": "src-law-syllabus", "title": "סילבוס: משפט עסקי למנהלים", "kind": "syllabus", "bundled": false, "notes": "יחידות הנושאים נלקחו מטבלת ״נושאי הקורס״. בסילבוס: ״ייתכנו שינויים בתכנית הלימודים״." }
+    ]
+  },
+  "review_notes": [
+    { "id": "track-mismatch", "severity": "warning", "text": "שם הקובץ אומר ״ערב״, אבל הכותרת בתוך המסמך אומרת ״מסלול בוקר תשפ״ז – 2026״. לא הוכרע איזה נכון. בדקו מול מזכירות התואר.", "refs": ["src-balance"] },
+    { "id": "credit-total", "severity": "warning", "text": "המסמך מציין סה״כ 126 נ״ז לתואר. סכום כל השורות שמופיעות במסמך, לכל אחת משתי ההתמחויות, הוא 134 נ״ז. ייתכן שחלק מהשורות כפולות (ראו הערת הכפילויות). לא תוקן דבר.", "refs": ["src-balance"] },
+    { "id": "repeated-courses", "severity": "warning", "text": "בשנה ב׳ סמסטר א׳ מופיעים ״SQL + תגבור״ (3.5), ״פרויקט מסכם מיישם AI ארגוני״ (4.0) ו״ניתוח נתונים באמצעות פייתון + תגבור״ (3.5). קורסים בשמות דומים מופיעים שוב בטבלאות ההתמחות של סמסטר ב׳ (3.0, 4.0, 3.0). שתי ההופעות נשמרו כמו שהן, לבדיקה.", "refs": ["y2s1-sql", "y2s1-ai-project", "y2s1-python", "y2s2-pm-sql", "y2s2-cy-sql"] },
+    { "id": "english-placement", "severity": "info", "text": "קורסי האנגלית בשנה א׳ תלויים בסיווג ואינם נספרים בנ״ז. Smarto לא מניח שנרשמתם אליהם.", "refs": ["y1s1-english", "y1s2-english"] },
+    { "id": "law-syllabus-header", "severity": "warning", "text": "בכותרת סילבוס משפט עסקי כתוב ״הפקולטה למנהל עסקים - מסלול משאבי אנוש ושיווק״ ושם הקורס הוא ״משפט עסקי למנהלים״. ייתכן שזה סילבוס משותף למסלולים. הנושאים נשמרו, עם הסתייגות זו.", "refs": ["src-law-syllabus"] },
+    { "id": "no-weekly-plan", "severity": "info", "text": "לקורסים אחרים אין כאן נושאים: לא היה סילבוס זמין. הנושאים שלהם יתווספו מחומרים שתעלו ויסומנו ״זוהה מחומר״.", "refs": [] }
+  ],
+  "teaching": {
+    "session_minutes": 15,
+    "exercise_formats": ["mcq", "short", "explain", "compare", "case", "calc", "code_predict", "code_debug", "code_complete", "sheet"]
+  },
+  "choice_groups": [
+    { "id": "specialization", "name": "בחירת התמחות (שנה ב׳ סמסטר ב׳ ושנה ג׳)", "note": "Smarto לא בוחר בשבילכם. קורסי ההתמחות יתווספו רק אחרי שתבחרו.", "options": [ { "id": "pm", "name": "התמחות בניהול מוצר" }, { "id": "cyber", "name": "התמחות בסייבר" } ] }
+  ],
+  "structure": {
+    "total_credits_stated": 126,
+    "years": [
+      { "ref": "y1", "name": "שנה א׳", "semesters": [
+        { "ref": "y1s1", "name": "סמסטר א׳", "default_status": "active", "courses": [
+          { "ref": "y1s1-math", "name": "מתמטיקה למנע״ס + תרגול", "aliases": ["מתמטיקה למנהל עסקים + תרגול", "מתמטיקה למנהל עסקים"], "credits": 5.5, "source": "src-balance" },
+          { "ref": "y1s1-literacy", "name": "אוריינות אקדמית", "credits": 3, "source": "src-balance" },
+          { "ref": "y1s1-js", "name": "מבוא לתכנות עם JS + תרגול", "aliases": ["מבוא לתכנות עם JavaScript + תרגול", "מבוא לתכנות עם JavaScript"], "credits": 5, "source": "src-balance" },
+          { "ref": "y1s1-is", "name": "מבוא למערכות מידע", "credits": 3, "source": "src-balance",
+            "objectives": ["להכיר מושגי יסוד בעולם מערכות המידע הארגוניות", "להכיר את מרכיבי מערכות המידע בארגון: חומרה, תוכנה, רשתות ומערכות ליבה", "להבין את חשיבות מערכות המידע בתפעול ובקבלת החלטות", "להכיר מחשוב ענן, סייבר ואבטחת מידע, מחסני נתונים, Big Data ו-AI", "להבין הטמעה ותחזוקה של מערכות מידע בארגון", "לאפיין ברמה בסיסית צרכי ארגון לבחירת מערכת מידע"],
+            "topics": [
+              { "ref": "is-01", "name": "מושגי יסוד ורכיבים מרכזיים במערכות מידע", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 1", "keywords": ["מערכת מידע", "נתונים, מידע וידע", "TPS", "MIS", "EIS", "DSS", "מערכות מומחה", "אסטרטגיה עסקית"] },
+              { "ref": "is-02", "name": "אגף מערכות מידע בארגון ותפקיד ה-CIO", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 2", "keywords": ["CIO", "מיקור חוץ", "Outsourcing", "In House", "TCO", "רישוי", "Subscription", "כוח אדם מחשובי", "הייטק בישראל"] },
+              { "ref": "is-03", "name": "מערכות מידע תפעוליות: ERP, CRM, HRMIS", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 3", "keywords": ["ERP", "CRM", "SLA", "HRMIS", "מודולים"] },
+              { "ref": "is-04", "name": "מערכות דיגיטליות לעסקים: פורטלים, מסחר אלקטרוני, אפליקציות", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 4", "keywords": ["טרנספורמציה דיגיטלית", "פורטל", "e-Commerce", "אפליקציות מובייל", "UX", "UI"] },
+              { "ref": "is-05", "name": "פלטפורמת חומרה, אחסון ושרתים", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 5", "keywords": ["מעבד", "זיכרון", "SSD", "NAS", "On-premise", "Colocation", "Client-Server", "Mainframe"] },
+              { "ref": "is-06", "name": "מחשוב ענן", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 6", "keywords": ["IaaS", "PaaS", "SaaS", "ענן ציבורי", "ענן פרטי", "ענן היברידי", "AWS", "Azure", "Google Cloud"] },
+              { "ref": "is-07", "name": "רציפות עסקית והתאוששות מאסון (BCP, DRP)", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 7", "keywords": ["BCP", "DRP", "גיבוי קר", "גיבוי חם", "ניהול סיכונים"] },
+              { "ref": "is-08", "name": "בסיסי נתונים וניהול נתונים", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 8", "keywords": ["טבלאות", "רשומות", "שדות", "מפתחות", "DBMS", "Data Governance", "Big Data", "Data Lake", "Data Warehouse"] },
+              { "ref": "is-09", "name": "סייבר, אבטחת מידע ורגולציה", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 9", "keywords": ["נוזקה", "פישינג", "כופרה", "חומת אש", "הצפנה", "ניהול זהויות", "GDPR", "הגנת הפרטיות"] },
+              { "ref": "is-10", "name": "בינה עסקית (BI)", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 10", "keywords": ["BI", "Data Warehouse", "Power BI", "Tableau", "Qlik", "Dashboard", "KPI"] },
+              { "ref": "is-11", "name": "מחזור חיי פרויקט טכנולוגי", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 11", "keywords": ["Project Life Cycle", "PLC", "Project Charter", "Lessons Learned", "אפיון", "הטמעה"] },
+              { "ref": "is-12", "name": "בינה מלאכותית בארגונים", "origin": "official", "source": "src-is-syllabus", "planned_week": "מפגש 12", "keywords": ["AI", "Generative AI", "LLM", "ChatGPT", "Gemini", "Claude", "אתיקה"] }
+            ] },
+          { "ref": "y1s1-excel", "name": "יישומי אקסל למנהלים ולניתוח נתונים + תרגול", "credits": 3.5, "source": "src-balance" },
+          { "ref": "y1s1-law", "name": "משפט עסקי", "aliases": ["משפט עסקי למנהלים"], "credits": 3, "source": "src-balance",
+            "topics": [
+              { "ref": "law-01", "name": "משפט חוקתי: מושגי יסוד ומבוא לשיטת המשפט בישראל", "origin": "official", "source": "src-law-syllabus", "planned_week": "שיעורים 1–3", "keywords": ["פירמידת קלזן", "מקורות המשפט", "הפרדת רשויות", "חוקי יסוד", "פסקת ההגבלה", "ביקורת שיפוטית", "חקיקת משנה", "בתי המשפט", "תקדים מחייב", "פרשנות"] },
+              { "ref": "law-02", "name": "דיני עונשין", "origin": "official", "source": "src-law-syllabus", "planned_week": "שיעורים 4–5", "keywords": ["Actus Reus", "Mens Rea", "יסוד עובדתי", "יסוד נפשי", "סיבתיות", "עצימת עיניים", "חוק העונשין"] },
+              { "ref": "law-03", "name": "דיני חוזים", "origin": "official", "source": "src-law-syllabus", "planned_week": "שיעורים 6–11", "keywords": ["הצעה וקיבול", "גמירת דעת", "מסוימות", "תום לב", "טעות", "הטעיה", "כפייה", "עושק", "פרשנות והשלמה", "הפרה ותרופות", "ביטול", "אכיפה", "פיצויים", "סיכול", "חוזה אחיד"], "prerequisites": ["law-01"] }
+            ] },
+          { "ref": "y1s1-community", "name": "מחוייבות קהילתית", "aliases": ["מחויבות קהילתית"], "credits": 2, "source": "src-balance" },
+          { "ref": "y1s1-english", "name": "אנגלית טרום בסיסי א׳+ב׳", "credits": null, "counts_credits": false, "enrollment": "placement_dependent", "source": "src-balance", "note": "במסמך: ״לא לחישוב״. תלוי בסיווג." }
+        ] },
+        { "ref": "y1s2", "name": "סמסטר ב׳", "default_status": "planned", "courses": [
+          { "ref": "y1s2-stats", "name": "סטטיסטיקה למנע״ס + תרגול", "credits": 4.5, "source": "src-balance" },
+          { "ref": "y1s2-web", "name": "פיתוח WEB ושימוש בכלי AI", "credits": 4, "source": "src-balance" },
+          { "ref": "y1s2-accounting", "name": "חשבונאות למנהלים + תגבור", "credits": 3.5, "source": "src-balance" },
+          { "ref": "y1s2-finance", "name": "מימון + תגבור", "credits": 2.5, "source": "src-balance" },
+          { "ref": "y1s2-ai-business", "name": "יישומי AI בעולם העיסקי", "credits": 3, "source": "src-balance" },
+          { "ref": "y1s2-economics", "name": "נושאים נבחרים בכלכלה מיקרו ומאקרו + תגבור", "credits": 4.5, "source": "src-balance" },
+          { "ref": "y1s2-community", "name": "מחוייבות קהילתית", "credits": 2, "source": "src-balance", "note": "מופיע גם בסמסטר א׳ (2.0 נ״ז). נשמר כמו במסמך." },
+          { "ref": "y1s2-research-lab", "name": "מעבדת מחקר", "credits": 1, "source": "src-balance" },
+          { "ref": "y1s2-english", "name": "אנגלית בסיסי", "credits": null, "counts_credits": false, "enrollment": "placement_dependent", "source": "src-balance", "note": "במסמך: ״לא לחישוב נ״ז״. תלוי בסיווג." }
+        ] }
+      ] },
+      { "ref": "y2", "name": "שנה ב׳", "semesters": [
+        { "ref": "y2s1", "name": "סמסטר א׳", "default_status": "planned", "courses": [
+          { "ref": "y2s1-vibe", "name": "Vibe Coding", "credits": 3, "source": "src-balance" },
+          { "ref": "y2s1-db", "name": "ניהול ועיצוב בסיסי נתונים + תגבור", "credits": 4.5, "source": "src-balance" },
+          { "ref": "y2s1-dss", "name": "מבוא לכריית נתונים DSS + תגבור", "credits": 3.5, "source": "src-balance" },
+          { "ref": "y2s1-os", "name": "מבוא למערכות הפעלה ותקשורת נתונים", "credits": 4, "source": "src-balance" },
+          { "ref": "y2s1-processes", "name": "תהליכים ארגוניים – טרנספורמציה ל-AI", "credits": 3, "source": "src-balance" },
+          { "ref": "y2s1-crm", "name": "אסטרטגיית CRM ו-Salesforce", "credits": 3, "source": "src-balance" },
+          { "ref": "y2s1-ux", "name": "מחקר ואפיון חוויית משתמש בשילוב כלי בינה מלאכותית AI", "credits": 3, "source": "src-balance" },
+          { "ref": "y2s1-english", "name": "אנגלית מתקדמים א׳+ב׳", "credits": 2, "source": "src-balance" },
+          { "ref": "y2s1-sql", "name": "SQL + תגבור", "credits": 3.5, "source": "src-balance", "note": "ראו הערת הכפילויות." },
+          { "ref": "y2s1-ai-project", "name": "פרויקט מסכם מיישם AI ארגוני", "credits": 4, "source": "src-balance", "note": "ראו הערת הכפילויות." },
+          { "ref": "y2s1-python", "name": "ניתוח נתונים באמצעות פייתון + תגבור", "credits": 3.5, "source": "src-balance", "note": "ראו הערת הכפילויות." }
+        ] },
+        { "ref": "y2s2", "name": "סמסטר ב׳ (בחירת התמחות)", "default_status": "planned", "note": "הקורסים כאן תלויים בהתמחות שתבחרו.", "courses": [
+          { "ref": "y2s2-pm-english", "name": "אנגלית מתקדמים ב׳", "credits": 2, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-pm-sql", "name": "SQL + תגבור", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-pm-sqa", "name": "הבטחת איכות תוכנה SQA", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-pm-ai-project", "name": "פרויקט מסכם מיישם AI ארגוני", "credits": 4, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-pm-analysis", "name": "ניתוח ואפיון פרויקטים טכנולוגיים", "credits": 4, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-pm-python", "name": "ניתוח נתונים באמצעות פייתון", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-pm-bi", "name": "בינה עיסקית", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y2s2-cy-english", "name": "אנגלית מתקדמים ב׳", "credits": 2, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y2s2-cy-sql", "name": "SQL + תגבור", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y2s2-cy-sqa", "name": "הבטחת איכות תוכנה SQA", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y2s2-cy-ai-project", "name": "פרויקט מסכם מיישם AI ארגוני", "credits": 4, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y2s2-cy-crypto", "name": "שיטות ואמצעי הגנה והצפנה במ״מ", "credits": 4, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y2s2-cy-python", "name": "ניתוח נתונים באמצעות פייתון", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y2s2-cy-bi", "name": "בינה עיסקית", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" }
+        ] },
+        { "ref": "y2s3", "name": "סמסטר קיץ (מקוון)", "default_status": "planned", "courses": [
+          { "ref": "y2s3-entrepreneurship", "name": "יזמות טכנולוגית", "credits": 3, "source": "src-balance" },
+          { "ref": "y2s3-marketing", "name": "מבוא לניהול השיווק", "credits": 2, "source": "src-balance" }
+        ] }
+      ] },
+      { "ref": "y3", "name": "שנה ג׳", "semesters": [
+        { "ref": "y3s1", "name": "סמסטר א׳", "default_status": "planned", "note": "הקורסים כאן תלויים בהתמחות שתבחרו.", "courses": [
+          { "ref": "y3s1-pm-cyber-reg", "name": "תקינה ואסדרה בסייבר", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y3s1-pm-data-project", "name": "פרויקט מסכם בניתוח נתונים", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y3s1-pm-erp", "name": "הסמכת מערכות חוצות ארגון ERP", "credits": 4, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y3s1-pm-marketing", "name": "שיווק ומכירות של מוצרים טכנולוגיים", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y3s1-pm-project", "name": "פרויקט Product Management מסכם", "credits": 4, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y3s1-pm-pmgmt", "name": "ניהול פרויקטים", "credits": 3, "enrollment": "choice", "choice": "specialization:pm", "source": "src-balance" },
+          { "ref": "y3s1-cy-cyber-reg", "name": "תקינה ואסדרה בסייבר", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y3s1-cy-data-project", "name": "פרויקט מסכם בניתוח נתונים", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y3s1-cy-erp", "name": "הסמכת מערכות חוצות ארגון ERP", "credits": 4, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y3s1-cy-project", "name": "פרויקט מסכם סייבר", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y3s1-cy-soc", "name": "SOC Analyst", "credits": 4, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" },
+          { "ref": "y3s1-cy-pmgmt", "name": "ניהול פרויקטים", "credits": 3, "enrollment": "choice", "choice": "specialization:cyber", "source": "src-balance" }
+        ] }
+      ] }
+    ]
+  }
+}

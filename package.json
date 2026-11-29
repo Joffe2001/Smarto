@@ -1,9 +1,9 @@
 {
-  "name": "ijos",
-  "version": "1.0.0-rc.1",
+  "name": "smarto",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "IJOS (Ido Joffe's OS): a local-first Hebrew study workspace for university students. כל התואר. מקום אחד.",
+  "description": "Smarto: an open-source, local-first AI personal tutor that teaches from your own course materials. המורה האישי שלך, בקצב של הקורס שלך.",
   "engines": {
     "node": ">=22.13"
   },

@@ -21,3 +21,7 @@ node_modules/
 test-results/
 .DS_Store
 Thumbs.db
+
+# API keys (normally inside data/, which is ignored too)
+secrets.json
+eval/results/
