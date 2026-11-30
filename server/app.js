@@ -9,9 +9,11 @@ import { openDb, tableColumns, now, SCHEMA_VERSION } from './db.js';
 import { readZip, writeZip } from './zip.js';
 import { extract, kindOf, mimeOf, extOf, externalDeps } from './extract.js';
 import * as pkgs from './packages.js';
-import { createProviders, PROVIDERS } from './providers.js';
+import { createProviders, PROVIDERS, redact } from './providers.js';
 import { createTutor, FORMAT_LABEL } from './tutor.js';
 import { createLearning } from './learning.js';
+import { createImporter } from './importer.js';
+import { createNotebook } from './notebook.js';
 import { capabilities, parseSubtitles, EXTRACTOR_VERSION, AUDIO, VIDEO } from './ingest.js';
 
 const PUBLIC = path.join(import.meta.dirname, '..', 'public');
@@ -19,8 +21,8 @@ const STATIC_MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascri
 // Heavy columns are fetched per row, not in /api/state.
 const HEAVY = { resources: ['text_content', 'body', 'gen_body'], resource_versions: ['body'], summary_versions: ['snapshot'], proposals: ['body_md'], packages: ['manifest'] };
 // Read through their own routes only; never written by the generic row API (append-only evidence, internal state).
-const STATE_SKIP = ['chunks', 'messages', 'progress_resets'];
-const LOCKED = ['chunks', 'messages', 'jobs', 'usage', 'attempts', 'sessions', 'packages', 'assignment_scopes', 'topic_detections', 'progress_resets'];
+const STATE_SKIP = ['chunks', 'messages', 'progress_resets', 'imports', 'import_items', 'notebook_sync'];
+const LOCKED = ['chunks', 'messages', 'jobs', 'usage', 'attempts', 'sessions', 'packages', 'assignment_scopes', 'topic_detections', 'progress_resets', 'imports', 'import_items', 'notebook_sync'];
 const JOINS = ['resource_topics', 'resource_relations', 'assignment_topics', 'assignment_resources', 'exam_topics', 'exam_resources', 'summary_sources', 'application_projects'];
 export const APP_VERSION = '2.0.0';
 // Display/download name only: files are stored by hash, so a name never becomes a path. Still strip separators, control chars and Windows-reserved forms.
@@ -555,6 +557,24 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
   const sctx = { q, one, run, insert, update, getRow, tx, now, settings: settingVal, providers, blobPath, dirs };
   const tutor = createTutor(sctx);
   const learning = createLearning({ ...sctx, tutor });
+  const importer = createImporter({ ...sctx, learning });
+  learning.hooks.afterChunk = importer.afterChunk;
+  const notebook = createNotebook({ ...sctx, dataDir, vault: providers.secrets.vault, port: () => server.address()?.port, fetchImpl: fetchImpl || globalThis.fetch, bases: providerBases });
+  // Raw upload of one file of a bulk import: /api/imports/:id/items/:item/file
+  async function importUpload(req) {
+    const m = /^\/api\/imports\/(\d+)\/items\/(\d+)\/file$/.exec(new URL(req.url, 'http://x').pathname);
+    const it = getRow('import_items', +m[2]);
+    if (!it || it.import_id !== +m[1]) { req.resume(); throw httpErr(404, 'not found'); }
+    const got = await receiveFile(req);
+    storeBlob(got);
+    const name = safeName(it.name);
+    return importer.receive(it.id, { ...got, name }, ({ title, import_id }) => {
+      const file = blobPath(got.sha);
+      const ex = extract(file, name, () => fs.readFileSync(file));
+      const r = insert('resources', { title, kind: kindOf(name), role: 'material', source: 'other', course_id: null, blob_sha: got.sha, original_name: name, mime: mimeOf(name), text_content: ex.text, text_status: ex.status, import_id });
+      return r;
+    });
+  }
   function queueUnprocessed() {
     for (const r of q('SELECT id, blob_sha, chunked_sha, original_name FROM resources WHERE blob_sha IS NOT NULL AND deleted_at IS NULL'))
       if (r.chunked_sha !== `${r.blob_sha}:${EXTRACTOR_VERSION}` && !AUDIO.has(extOf(r.original_name)) && !VIDEO.has(extOf(r.original_name))) learning.enqueue('chunk', r.id);
@@ -613,7 +633,7 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
     ['GET', /^\/api\/topics\/(\d+)\/evidence$/, m => ({ mastery: tutor.topicState(+m[1]), attempts: q('SELECT a.*, qq.prompt, qq.status question_status, qq.status_reason FROM attempts a JOIN questions qq ON qq.id=a.question_id WHERE a.topic_id=? ORDER BY a.id DESC LIMIT 200', +m[1]) })],
     ['GET', /^\/api\/progress$/, (m, b, p) => {
       const cid = Number(p.get('course_id')) || null;
-      const courses = cid ? [need(getRow('courses', cid))] : q("SELECT c.* FROM courses c JOIN semesters s ON s.id=c.semester_id WHERE s.status='active' AND c.deleted_at IS NULL AND c.archived=0");
+      const courses = cid ? [need(getRow('courses', cid))] : q("SELECT c.* FROM courses c JOIN semesters s ON s.id=c.semester_id WHERE (s.status='active' OR c.study_now=1) AND c.deleted_at IS NULL AND c.archived=0");
       return courses.map(c => ({ course: { id: c.id, name: c.name, color: c.color }, topics: learning.courseTopics(c.id) }));
     }],
     ['POST', /^\/api\/progress\/reset$/, (m, b) => {
@@ -634,8 +654,17 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
       review: { enabled: settingVal('ai.review.enabled') === '1', provider: settingVal('ai.review.provider') || '', max_per_session: Number(settingVal('ai.review.max_per_session') || 3) },
       budget: { monthly_usd: Number(settingVal('ai.budget.monthly_usd') || 0), monthly_tokens: Number(settingVal('ai.budget.monthly_tokens') || 0), session_calls: Number(settingVal('ai.budget.session_calls') || 40) },
       recent: q('SELECT provider, model, purpose, input_tokens, output_tokens, cost_usd, status, error, shared_summary, created_at FROM usage ORDER BY id DESC LIMIT 30') })],
-    ['PUT', /^\/api\/ai\/key\/(openai|anthropic|gemini)$/, (m, b) => { providers.secrets.set(m[1], b.key ? String(b.key) : ''); return { ok: true, configured: !!providers.secrets.key(m[1]) }; }],
-    ['POST', /^\/api\/ai\/test\/(openai|anthropic|gemini)$/, m => providers.test(m[1])],
+    // Save / replace / remove a key. The key is never sent back: only configured, a 4-character hint and where it is stored.
+    ['PUT', /^\/api\/ai\/key\/(openai|anthropic|gemini)$/, (m, b) => {
+      const key = String(b?.key ?? '').trim();
+      if (key && (key.length < 20 || key.length > 400 || /\s/.test(key))) throw httpErr(400, 'זה לא נראה כמו מפתח API: בדקו שהעתקתם את כל המפתח, בלי רווחים.');
+      providers.secrets.set(m[1], key);
+      run('DELETE FROM settings WHERE key=?', `ai.${m[1]}.last_test`); // a new or removed key has not been tested
+      return { ok: true, configured: !!providers.secrets.key(m[1]), storage: providers.secrets.source(m[1]) };
+    }],
+    ['POST', /^\/api\/ai\/test\/(openai|anthropic|gemini)$/, (m, b) => providers.test(m[1], { generate: b?.generate === true })],
+    // Both Google connections side by side. Each has its own credentials and status: a Gemini key never marks NotebookLM connected.
+    ['GET', /^\/api\/google$/, () => ({ gemini: providers.status().find(p => p.id === 'gemini'), notebook: notebook.status(), vault: providers.secrets.vault.backend })],
     // tutor
     ['POST', /^\/api\/tutor\/sessions$/, async (m, b, p, res) => { const s = tutor.start(b); return b.defer ? tutor.view(s.id) : tutor.next(s.id, { signal: signalOf(res) }); }],
     ['GET', /^\/api\/tutor\/sessions\/(\d+)$/, m => { need(getRow('sessions', +m[1])); return tutor.view(+m[1]); }],
@@ -654,7 +683,62 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
     ['POST', /^\/api\/proposals\/(\d+)\/reject$/, m => { run("UPDATE proposals SET status='rejected', updated_at=? WHERE id=?", now(), +m[1]); return { ok: true }; }],
   ];
 
+  const sliceRoutes = [
+    ['GET', /^\/api\/imports$/, () => importer.list()],
+    ['POST', /^\/api\/imports$/, (m, b) => importer.create(b)],
+    ['GET', /^\/api\/imports\/(\d+)$/, m => importer.view(+m[1])],
+    ['POST', /^\/api\/imports\/(\d+)\/items\/(\d+)\/file$/, null, importUpload],
+    ['POST', /^\/api\/imports\/(\d+)\/finish$/, m => importer.finishUpload(+m[1])],
+    ['POST', /^\/api\/imports\/(\d+)\/apply$/, (m, b) => importer.apply(+m[1], b.decisions || [])],
+    ['POST', /^\/api\/imports\/(\d+)\/accept-confident$/, m => importer.acceptConfident(+m[1])],
+    ['POST', /^\/api\/imports\/(\d+)\/ai$/, (m, b, p, res) => importer.aiAssist(+m[1], { signal: signalOf(res) })],
+    ['POST', /^\/api\/imports\/(\d+)\/undo$/, m => importer.undo(+m[1])],
+    ['POST', /^\/api\/imports\/(\d+)\/items\/(\d+)\/retry$/, m => { const it = need(getRow('import_items', +m[2])); const j = one("SELECT id FROM jobs WHERE kind='import' AND resource_id=? AND status IN ('failed','cancelled') ORDER BY id DESC LIMIT 1", it.resource_id); if (!j) throw httpErr(400, 'אין מה לנסות שוב'); run("UPDATE import_items SET status='processing', outcome='', reason='', updated_at=? WHERE id=?", now(), it.id); learning.retry(j.id); return importer.view(+m[1]); }],
+    ['POST', /^\/api\/topics\/(\d+)\/merge$/, (m, b) => mergeTopic(+m[1], Number(b.into))],
+    ['POST', /^\/api\/topics\/(\d+)\/move$/, (m, b) => moveTopic(+m[1], b.parent_id == null ? null : Number(b.parent_id))],
+    ['POST', /^\/api\/courses\/(\d+)\/study-now$/, (m, b) => { need(getRow('courses', +m[1])); run('UPDATE courses SET study_now=?, updated_at=? WHERE id=?', b.on === false ? 0 : 1, now(), +m[1]); return getRow('courses', +m[1]); }],
+    ['POST', /^\/api\/ask$/, (m, b, p, res) => tutor.ask({ ...b, signal: signalOf(res) })],
+    ['GET', /^\/api\/ask$/, () => q("SELECT s.id, s.course_id, s.updated_at, (SELECT content FROM messages WHERE session_id=s.id AND role='user' ORDER BY id LIMIT 1) first FROM sessions s WHERE s.mode='ask' ORDER BY s.id DESC LIMIT 20")],
+    ['GET', /^\/api\/ask\/(\d+)$/, m => tutor.askView(+m[1])],
+    ['GET', /^\/api\/notebook$/, () => notebook.status()],
+    ['PUT', /^\/api\/notebook\/client$/, (m, b) => notebook.setClient(b)],
+    ['POST', /^\/api\/notebook\/connect$/, () => notebook.connectUrl()],
+    ['POST', /^\/api\/notebook\/refresh\/(\d+)$/, m => notebook.refresh(+m[1])],
+    ['POST', /^\/api\/notebook\/disconnect$/, (m, b) => notebook.disconnect({ revoke: b?.revoke === true })],
+    ['PUT', /^\/api\/notebook\/manual\/(\d+)$/, (m, b) => notebook.manualLink(+m[1], b?.url)],
+    ['GET', /^\/api\/notebook\/notebooks$/, () => notebook.listNotebooks()],
+    ['PUT', /^\/api\/notebook\/map\/(\d+)$/, (m, b) => notebook.map(+m[1], b)],
+    ['POST', /^\/api\/notebook\/sync\/(\d+)$/, m => notebook.syncCourse(+m[1])],
+  ];
+  // Merge: links, questions, answers and the old name (as an alias) move to the target; the merged topic goes to the trash.
+  function mergeTopic(id, into) {
+    const a = need(getRow('topics', id)), b = need(getRow('topics', into));
+    if (a.course_id !== b.course_id || a.id === b.id) throw httpErr(400, 'אפשר למזג רק נושאים שונים באותו קורס');
+    return tx(() => {
+      for (const r of q('SELECT resource_id FROM resource_topics WHERE topic_id=?', id)) run('INSERT OR IGNORE INTO resource_topics (resource_id, topic_id) VALUES (?,?)', r.resource_id, into);
+      run('DELETE FROM resource_topics WHERE topic_id=?', id);
+      run('UPDATE questions SET topic_id=? WHERE topic_id=?', into, id);
+      run('UPDATE attempts SET topic_id=? WHERE topic_id=?', into, id);
+      run('UPDATE topics SET parent_id=? WHERE parent_id=?', into, id);
+      const aliases = [...new Set([...JSON.parse(b.aliases || '[]'), a.name, ...JSON.parse(a.aliases || '[]')])].filter(x => x !== b.name);
+      run('UPDATE topics SET aliases=?, updated_at=? WHERE id=?', JSON.stringify(aliases), now(), into);
+      run('UPDATE topics SET deleted_at=?, updated_at=? WHERE id=?', now(), now(), id);
+      return getRow('topics', into);
+    });
+  }
+  function moveTopic(id, parent) {
+    const t = need(getRow('topics', id));
+    if (parent != null) {
+      const p = need(getRow('topics', parent));
+      if (p.course_id !== t.course_id) throw httpErr(400, 'נושא אב מקורס אחר');
+      for (let x = p; x; x = x.parent_id ? getRow('topics', x.parent_id) : null) if (x.id === id) throw httpErr(400, 'אי אפשר להעביר נושא אל תוך תת-נושא שלו');
+    }
+    run('UPDATE topics SET parent_id=?, updated_at=? WHERE id=?', parent, now(), id);
+    return getRow('topics', id);
+  }
+
   const routes = [
+    ...sliceRoutes,
     ...smartoRoutes,
     ['GET', /^\/api\/health$/, () => ({ app: 'smarto', version: APP_VERSION, schema: SCHEMA_VERSION })],
     ['GET', /^\/api\/state$/, () => state()],
@@ -726,8 +810,14 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
       const site = req.headers['sec-fetch-site'];
       if (site && !['same-origin', 'none'].includes(site) && /^\/(api|files)\//.test(url.pathname)) return send(res, 403, { error: 'cross-site request blocked' });
       let m;
+      // Google's OAuth redirect lands here (a cross-site top-level navigation). Protected by the one-time state + PKCE verifier.
+      if (req.method === 'GET' && url.pathname === '/oauth/notebook/callback') {
+        let r; try { r = await notebook.callback(p); } catch (e) { r = { ok: false, message: e.message }; }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+        return res.end(`<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>Smarto · NotebookLM</title><body style="font:18px system-ui;max-width:560px;margin:4rem auto;padding:0 1rem"><h1>${r.ok ? 'מחובר' : 'לא התחבר'}</h1><p>${String(r.message).replace(/[<>&]/g, '')}</p></body></html>`);
+      }
       if ((req.method === 'GET' || req.method === 'HEAD') && (m = /^\/files\/(\d+)$/.exec(url.pathname))) return serveFile(res, +m[1], p);
-      if (req.method === 'GET' && (m = /^\/api\/download\/(resource|brief|notes|backup|share|package)(?:\/(.+))?$/.exec(url.pathname))) return download(res, m[1], m[2], p);
+      if (req.method === 'GET' && (m = /^\/api\/download\/(resource|brief|notes|backup|share|package|notebook-files)(?:\/(.+))?$/.exec(url.pathname))) return download(res, m[1], m[2], p);
       for (const [method, re, fn, raw] of routes) {
         if (req.method !== method || !(m = re.exec(url.pathname))) continue;
         if (raw) return send(res, 200, await raw(req, p));
@@ -737,7 +827,7 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
       if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
       return serveStatic(res, url.pathname);
     } catch (e) {
-      if (!e.status) console.error(e);
+      if (!e.status) console.error(redact(e.stack || e.message, providers.secrets.all()));
       if (!res.headersSent) send(res, e.status || 500, { error: e.message, ...(e.extra || {}) });
       else res.end();
     }
@@ -750,9 +840,14 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
     else if (kind === 'notes') { file = exportAllMd(); name = path.basename(file); }
     else if (kind === 'share') ({ file, name } = shareExport(+arg, { notes: p.get('notes') === '1', mine: p.get('mine') === '1', deadlines: p.get('deadlines') === '1' }));
     else if (kind === 'package') { const row = one('SELECT * FROM packages WHERE key=?', String(arg || '')); if (!row) throw httpErr(404, 'not found'); name = `${row.key}-${row.version}.smarto-package.json`; data = JSON.stringify(JSON.parse(row.manifest), null, 2); }
+    else if (kind === 'notebook-files') { // original files of one course, for manual upload to NotebookLM; solutions only if asked
+      const c = need(getRow('courses', +arg)); const used = new Set();
+      const entries = notebook.exportFiles(c.id, { include_solutions: p.get('solutions') === '1' }).map(r => { let n = path.basename(r.original_name || r.title || `file-${r.id}`); while (used.has(n)) n = `${r.id}-${n}`; used.add(n); return { name: n, file: blobPath(r.blob_sha) }; });
+      file = path.join(dirs.tmp, `notebook-files-${Date.now()}.zip`); writeZip(file, entries); name = `${mdName(c.name)} - קבצים ל-NotebookLM.zip`;
+    }
     else if (kind === 'backup') { const n = decodeURIComponent(arg || ''); file = n.startsWith('auto/') ? path.join(dirs.auto, path.basename(n)) : path.join(dirs.backups, path.basename(n)); name = path.basename(file); if (!fs.existsSync(file)) throw httpErr(404, 'not found'); }
     const headers = { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'no-store' };
-    if (file) { res.writeHead(200, { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size }); const s = fs.createReadStream(file); s.pipe(res); if (kind === 'notes' || kind === 'share') s.on('close', () => fs.rmSync(file, { force: true })); }
+    if (file) { res.writeHead(200, { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size }); const s = fs.createReadStream(file); s.pipe(res); if (kind === 'notes' || kind === 'share' || kind === 'notebook-files') s.on('close', () => fs.rmSync(file, { force: true })); }
     else { res.writeHead(200, { ...headers, 'Content-Type': kind === 'package' ? 'application/json; charset=utf-8' : 'text/markdown; charset=utf-8' }); res.end(data); }
   }
 

@@ -25,7 +25,7 @@ export async function start(dataDir = tmp(), opts = {}) {
   return { ...app, dataDir, base, call, upload, idle, stop: () => new Promise(r => app.server.close(r)) };
 }
 
-const schemaKind = s => { const p = s?.properties || {}; return p.question ? 'teach' : p.verdict ? 'grade' : p.hint ? 'hint' : p.grounded ? 'review' : p.body_md ? 'summary' : 'text'; };
+const schemaKind = s => { const p = s?.properties || {}; return p.question ? 'teach' : p.verdict ? 'grade' : p.hint ? 'hint' : p.grounded ? 'review' : p.body_md ? 'summary' : p.quotes ? 'ask' : p.material_type ? 'classify' : 'text'; };
 // script(kind, ctx) → model JSON object, or { __status, __body } to fail. ctx = { provider, user, system, n }.
 export async function mockProviders(script) {
   const calls = [];

@@ -1,33 +1,51 @@
 // AI providers over plain HTTPS (fetch). Official APIs only: OpenAI Responses API, Anthropic Messages API, Gemini generateContent.
 // Docs verified 2026-11-29 (see docs/providers.md). No consumer-subscription access, no browser cookies, no scraping.
-// Keys: <data>/secrets.json or env vars. Never in the database, never returned by the API, never logged, never in backups.
-import fs from 'node:fs';
-import path from 'node:path';
+// Keys: OS credential store via server/vault.js (or env vars). Never in the database, never returned by the API, never logged, never in backups.
+import { createVault } from './vault.js';
 
 export const PROVIDERS = {
   openai: { label: 'OpenAI', env: 'OPENAI_API_KEY', base: 'https://api.openai.com', model: 'gpt-6.2-sol', models: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'], transcribe: true, prices: {}, priceSource: '' },
   anthropic: { label: 'Anthropic Claude', env: 'ANTHROPIC_API_KEY', base: 'https://api.anthropic.com', model: 'claude-opus-5-5', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'], transcribe: false,
     // USD per 1M tokens [input, output], from Anthropic's model table (cached 2026-11-03). Verify on the pricing page before relying on it.
     prices: { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40] }, priceSource: 'טבלת המודלים של Anthropic (נשמרה 2026-11-03)' },
-  gemini: { label: 'Google Gemini', env: 'GEMINI_API_KEY', base: 'https://generativelanguage.googleapis.com', model: 'gemini-3.8-flash', models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-carbon', 'gemini-3.1-pro-preview'], transcribe: false, prices: {}, priceSource: '' },
+  // Gemini model IDs as listed on Google's pricing page (checked 2026-12-01). The connection test also shows what the key can list.
+  gemini: { label: 'Google Gemini', env: 'GEMINI_API_KEY', base: 'https://generativelanguage.googleapis.com', model: 'gemini-3.8-flash', models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'], transcribe: false, prices: {}, priceSource: '' },
 };
 const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5']);
 
+// HTTP failure -> one code the UI explains. Gemini reports a bad key as 400 API_KEY_INVALID (older form) or 401 (current docs).
+export function providerCode(status, body = '') {
+  if (status === 401 || (status === 400 && /API_KEY_INVALID|API key not valid|invalid.{0,10}api.?key|"authentication"/i.test(body))) return 'auth';
+  if (status === 402) return 'payment';
+  if (status === 403) return 'permission';
+  if (status === 404) return 'model';
+  if (status === 429) return 'rate_limit';
+  return 'provider_error';
+}
+export const CODE_HE = {
+  auth: 'המפתח לא תקין או שפג תוקפו (401). בדקו שהעתקתם את כל המפתח, או צרו מפתח חדש.',
+  permission: 'למפתח אין הרשאה (403): ייתכן שהוא מוגבל ל-API אחר, שהפרויקט מוגבל, או שצריך להשלים אימות או חיוב בפרויקט.',
+  payment: 'נגמרה יתרת התשלום המראש בחשבון החיוב (402). אפשר לבדוק בדף החיוב של הספק.',
+  model: 'המודל לא נמצא או לא זמין לחשבון שלכם (404). בחרו מודל אחר.',
+  rate_limit: 'הגעתם למגבלת קצב או מכסה אצל הספק (429). נסו שוב מאוחר יותר, או בדקו את המכסות בחשבון.',
+  network: 'אין חיבור לספק: בדקו חיבור לאינטרנט, חומת אש או proxy.',
+  timeout: 'הספק לא ענה בזמן.',
+};
 export class ProviderError extends Error {
   constructor(message, { status = 502, code = 'provider_error', retryable = false } = {}) { super(message); this.status = status; this.code = code; this.retryable = retryable; this.extra = { code }; }
 }
 // Anything that looks like a key is masked before text leaves this module.
 export const redact = (s, keys = []) => { let t = String(s ?? ''); for (const k of keys) if (k && k.length > 6) t = t.split(k).join('••••'); return t.replace(/\b(sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{10,})/g, '••••'); };
 
-export function secretsStore(dataDir) {
-  const file = path.join(dataDir, 'secrets.json');
-  const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
+export function secretsStore(dataDir, vault = createVault(dataDir)) {
+  const env = id => process.env[`SMARTO_${id.toUpperCase()}_KEY`] || process.env[PROVIDERS[id].env] || '';
   return {
-    file,
-    key: id => process.env[`SMARTO_${id.toUpperCase()}_KEY`] || read()[id]?.key || process.env[PROVIDERS[id].env] || '',
-    source: id => process.env[`SMARTO_${id.toUpperCase()}_KEY`] || process.env[PROVIDERS[id].env] ? 'env' : read()[id]?.key ? 'file' : '',
-    set(id, key) { const all = read(); if (key) all[id] = { key: String(key).trim(), saved_at: new Date().toISOString() }; else delete all[id]; fs.writeFileSync(file, JSON.stringify(all, null, 2), { mode: 0o600 }); },
-    all: () => Object.keys(PROVIDERS).map(id => read()[id]?.key).filter(Boolean),
+    vault,
+    key: id => env(id) || vault.get(id),
+    source: id => env(id) ? 'env' : vault.storage(id),
+    saved_at: id => env(id) ? '' : vault.savedAt(id),
+    set: (id, key) => vault.set(id, String(key || '').trim()),
+    all: () => Object.keys(PROVIDERS).map(id => env(id) || vault.get(id)).filter(Boolean),
   };
 }
 
@@ -80,7 +98,7 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
   }
   const status = () => Object.entries(PROVIDERS).map(([id, p]) => {
     const c = cfg(id), k = c.key;
-    return { id, label: p.label, configured: !!k, key_hint: k ? '…' + k.slice(-4) : '', key_source: secrets.source(id), model: c.model, models: p.models, custom_base: c.base !== p.base,
+    return { id, label: p.label, configured: !!k, key_hint: k ? '…' + k.slice(-4) : '', key_source: secrets.source(id), saved_at: secrets.saved_at(id), last_test: JSON.parse(settings(`ai.${id}.last_test`) || 'null'), model: c.model, models: p.models, custom_base: c.base !== p.base,
       transcribe: p.transcribe, price: price(id, c.model), consent: settings(`ai.${id}.consent`) === '1' };
   });
 
@@ -95,7 +113,7 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
         if (signal?.aborted) throw new ProviderError('בוטל', { status: 499, code: 'cancelled' });
         const timeout = e.name === 'TimeoutError';
         if (attempt < retries) { await sleep(1000 * 3 ** attempt, signal); continue; }
-        throw new ProviderError(timeout ? 'הספק לא ענה בזמן' : 'אין חיבור לספק: ' + redact(e.message, keys), { code: timeout ? 'timeout' : 'network', retryable: true });
+        throw new ProviderError(timeout ? CODE_HE.timeout : `${CODE_HE.network} (${redact(e.cause?.code || e.message, keys)})`, { code: timeout ? 'timeout' : 'network', retryable: true });
       }
       const text = await res.text();
       let data; try { data = JSON.parse(text); } catch { data = null; }
@@ -103,9 +121,8 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
       const msg = redact(data?.error?.message || data?.error || text.slice(0, 200), keys);
       const retryable = res.status === 429 || res.status >= 500;
       if (retryable && attempt < retries) { await sleep(Math.min(10000, (Number(res.headers.get('retry-after')) || 1 * 3 ** attempt) * 1000), signal); continue; }
-      const code = res.status === 401 || res.status === 403 ? 'auth' : res.status === 404 ? 'model' : res.status === 429 ? 'rate_limit' : 'provider_error';
-      const he = { auth: 'המפתח נדחה (401/403). בדקו שהמפתח נכון ושיש חיוב פעיל ב-API.', model: 'המודל לא נמצא או לא זמין לחשבון שלכם (404).', rate_limit: 'הספק מגביל קצב (429). נסו שוב בעוד רגע.' }[code];
-      throw new ProviderError(`${he || 'שגיאה מהספק'} ${msg ? '· ' + msg : ''}`.trim(), { status: res.status === 401 || res.status === 403 ? 401 : 502, code, retryable });
+      const code = providerCode(res.status, text);
+      throw new ProviderError(`${CODE_HE[code] || 'שגיאה מהספק'} ${msg ? '· ' + msg : ''}`.trim(), { status: ['auth', 'permission'].includes(code) ? 401 : code === 'payment' ? 402 : 502, code, retryable });
     }
   }
   const sleep = (ms, signal) => new Promise((r, j) => { const t = setTimeout(r, ms); signal?.addEventListener('abort', () => { clearTimeout(t); j(new ProviderError('בוטל', { status: 499, code: 'cancelled' })); }, { once: true }); });
@@ -134,15 +151,26 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
     return { text: out.text, json, model: c.model, provider: id, usage: { input: out.input, output: out.output, cost_usd: cost } };
   }
 
-  async function test(id) {
+  // Connection test. Default: list models (no content sent, no text generated). With { generate: true } it also asks the model for
+  // one short reply to a fixed synthetic prompt: a real, potentially billable request, so the UI asks first.
+  async function test(id, { generate = false } = {}) {
     const c = cfg(id);
-    if (!c.key) return { ok: false, code: 'no_key', message: 'אין מפתח' };
+    const done = r => { run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', `ai.${id}.last_test`, JSON.stringify({ ...r, at: now() })); return r; };
+    if (!c.key) return done({ ok: false, code: 'no_key', message: 'אין מפתח' });
     try {
       const d = await call(id, adapters[id].test(c), { retries: 0, timeoutMs: 15000 });
       const ids = (d?.data || d?.models || []).map(m => String(m.id || m.name || '').replace(/^models\//, ''));
       const has = ids.includes(c.model);
-      return { ok: true, model: c.model, model_listed: ids.length ? has : null, message: ids.length && !has ? `החיבור עובד, אבל המודל ${c.model} לא מופיע ברשימת המודלים של החשבון.` : 'החיבור עובד.' };
-    } catch (e) { return { ok: false, code: e.code, message: e.message }; }
+      const r = { ok: true, model: c.model, model_listed: ids.length ? has : null, listed: ids.filter(x => /gemini|gpt|claude/i.test(x)).slice(0, 40), generated: false,
+        message: ids.length && !has ? `המפתח עובד, אבל המודל ${c.model} לא מופיע ברשימת המודלים שלו.` : 'המפתח עובד.' };
+      if (generate) {
+        const g = await call(id, adapters[id].gen({ ...c, system: 'Reply with the single word OK.', user: 'Connection test from Smarto. Reply OK.', maxTokens: 16 }), { retries: 0, timeoutMs: 30000 });
+        const out = adapters[id].parse(g);
+        run('INSERT INTO usage (provider, model, purpose, input_tokens, output_tokens, status, shared_summary, created_at) VALUES (?,?,?,?,?,?,?,?)', id, c.model, 'connection_test', out.input, out.output, 'ok', 'טקסט בדיקה קבוע (לא מהחומרים שלך)', now());
+        r.generated = true; r.message = `המפתח עובד, והמודל ${c.model} ענה לבקשת בדיקה קצרה.`;
+      }
+      return done(r);
+    } catch (e) { return done({ ok: false, code: e.code, message: e.message }); }
   }
 
   // OpenAI transcription with timestamped segments (whisper-1 + verbose_json; deprecated by OpenAI for 2027-02-26).

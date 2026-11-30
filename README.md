@@ -12,12 +12,34 @@ Smarto הוא מורה אישי בקוד פתוח שרץ על המחשב שלכ�
 
 > **מצב הפרויקט:** גרסה 2.0.0. הליבה עובדת ונבדקה: חבילות לימודים, קריאת חומרים, הוראה שמבוססת על מקורות, מדידת התקדמות, גיבוי והעברה מ-IJOS. **החיבור לספקי AI אמיתיים נבדק רק מול שרת דמה**, כי לא היה מפתח API בזמן הבדיקות. ראו [מה נבדק ומה עדיין לא](#מה-נבדק-ומה-עדיין-לא).
 
+## חיבור Gemini ו-NotebookLM
+
+**הגדרות ← שירותי Google.** שני חיבורים נפרדים, ושניהם לא חובה.
+
+| חיבור | מה הוא נותן | איך |
+|---|---|---|
+| **Gemini** | הסברים, תרגול, בדיקת תשובות וסיווג קבצים | מפתח API מ-[Google AI Studio](https://aistudio.google.com/apikey), שמדביקים במסך הזה |
+| **NotebookLM** (תצוגה מקדימה) | מחברת לכל קורס והעלאת הקבצים אליה | התחברות לחשבון Google. עד שהאפליקציה המשותפת של Smarto תהיה מוכנה: קישור ידני והורדת קבצים, או [הגדרה מתקדמת](docs/GOOGLE_SETUP.he.md#מתקדם-oauth-client-מפרויקט-google-cloud-משלכם) |
+
+**התחלה מהירה עם Gemini:**
+1. פותחים **הגדרות ← שירותי Google**.
+2. לוחצים על הקישור ל-AI Studio, יוצרים מפתח ומעתיקים אותו.
+3. מדביקים אותו בשדה ולוחצים **שמירה ובדיקה**.
+4. מסמנים את האישור לשליחת קטעים מהחומרים.
+
+- מפתח Gemini **לא** מחבר את NotebookLM.
+- מנוי לאפליקציית Gemini או ל-Google AI **לא** כולל שימוש ב-API.
+- השימוש והחיוב נקבעים אצל Google. Smarto לא מבטיח שימוש חינמי.
+
+📘 **המדריך המלא בעברית:** [docs/GOOGLE_SETUP.he.md](docs/GOOGLE_SETUP.he.md). הוא מסביר מה כל חיבור עושה, מה נשלח, איפה נשמר המפתח, את סוגי החשבונות, את העלויות ואת פתרון הבעיות.
+
 ![מסך הבית: מה ללמוד עכשיו](docs/screenshots/home.png)
 
 <sub>כל צילומי המסך מציגים נתונים סינתטיים ותשובות של שרת דמה, לא חומר אמיתי ולא מודל אמיתי.</sub>
 
 ## תוכן העניינים
 
+- [חיבור Gemini ו-NotebookLM](#חיבור-gemini-ו-notebooklm)
 - [מה Smarto עושה](#מה-smarto-עושה)
 - [מה עובד היום](#מה-עובד-היום)
 - [התקנה ב-Windows](#התקנה-ב-windows)
@@ -68,6 +90,8 @@ Smarto הוא מורה אישי בקוד פתוח שרץ על המחשב שלכ�
 | תמונות, DOC/PPT/XLS ישנים | ❌ | מוצג בבירור במסך "קבצים ועיבוד" |
 | מורה: הסבר, שאלה, בדיקה, רמזים, התאמת רמה | ⏳ | עובד מול שרת דמה עם המבנה הרשמי של כל API. לא נבדק מול מודל אמיתי |
 | OpenAI / Anthropic / Gemini | ⏳ | שלושתם ממומשים לפי התיעוד הרשמי. אחד מספיק |
+| מסך שירותי Google: מפתח Gemini (שמירה, בדיקה, החלפה, הסרה) | ⏳ | נבדק מול שרת דמה: מפתח שגוי, הרשאה, מכסה, רשת, הפעלה מחדש, אי-חשיפה. טרם נבדק מול Google |
+| NotebookLM: התחברות, ניתוק, ביטול גישה, העלאה | ⏳ | נבדק מול שרת דמה בלבד. דרך ידנית (קישור והורדת קבצים) עובדת בלי חיבור |
 | בדיקה בספק שני | ⏳ | רק אם הפעלתם ואישרתם, עם תקרה לשיחה |
 | בדיקה דטרמיניסטית (בחירה, חישוב, פלט קוד) | ✅ | עובד בלי AI |
 | הרצת קוד | 🟡 | JavaScript בלבד, בארגז חול בדפדפן: בלי רשת, בלי גישה לשרת או לקבצים, עוצר אחרי 3 שניות. בשפות אחרות המשוב הוא ניתוח בלבד |
@@ -106,9 +130,9 @@ Smarto הוא מורה אישי בקוד פתוח שרץ על המחשב שלכ�
 
 ## חיבור ספק AI
 
-**הגדרות ← המורה ו-AI.** מספיק ספק אחד.
+**הגדרות ← המורה ו-AI.** מספיק ספק אחד. ל-Gemini יש מסך מודרך משלו: **הגדרות ← שירותי Google** ([מדריך](docs/GOOGLE_SETUP.he.md)).
 
-1. מדביקים מפתח API ולוחצים **שמירת מפתח**. המפתח נשמר במחשב בלבד, בקובץ `data\secrets.json`, ולא מוצג שוב בדפדפן (רק ארבעת התווים האחרונים).
+1. מדביקים מפתח API ולוחצים **שמירת מפתח**. המפתח נשמר במחשב בלבד: ב-Windows הוא מוצפן עם DPAPI, וב-macOS ובלינוקס הוא נשמר במאגר האישורים של המערכת כשיש כזה. הוא לא מוצג שוב בדפדפן (רק ארבעת התווים האחרונים). [פרטים](docs/GOOGLE_SETUP.he.md#איפה-נשמרים-המפתח-וההרשאה).
 2. מסמנים **אני מאשר/ת לשלוח ל-...**. בלי הסכמה לא נשלח כלום.
 3. בוחרים **ספק ראשי** ולוחצים **בדיקת חיבור**.
 
@@ -188,28 +212,27 @@ Smarto לא עוקף מערכות גישה. הוא קורא רק קבצים שה
 
 ## איך נמדדת ההתקדמות
 
-לכל נושא יש אחד מחמישה מצבים, ולכל מצב יש הסבר "למה":
+לכל נושא מוצגים שלושה דברים נפרדים, ולא ציון אחד:
 
-| מצב | מתי |
+| מה | איך נקבע |
 |---|---|
-| **לא נבדק עדיין** | אין תשובות שנבדקו. זה **חוסר מידע**, לא חולשה |
-| **בתחילת הדרך** | עוד אין תשובה נכונה בלי רמז, או שהתשובות האחרונות שגויות |
-| **מתפתח** | יש הצלחות, אבל חסרים גיוון או חזרה אחרי הפסקה |
-| **הבנה הודגמה** | לפחות 3 שאלות שונות, גיוון בסוג או ברמה, הצלחה גם אחרי יום לפחות, ורוב האחרונות נכונות |
-| **מומלץ לחזור** | עברו יותר מ-21 יום מההצלחה האחרונה, או שהתשובה האחרונה שגויה |
+| **מה התשובות האחרונות מראות** | התשובה האחרונה לכל שאלה, בארבע השאלות השונות האחרונות. טעויות ישנות לא נשארות לתמיד. שאלה שחוזרת נספרת פעם אחת |
+| **כמה אפשר לסמוך על זה** | נמוכה כשיש מעט שאלות. עולה עם שאלות שונות, סוגים ורמות שונים, והצלחה אחרי הפסקה |
+| **האם הגיע זמן חזרה** | כמה ימים אחרי ההצלחה העצמאית האחרונה, או מיד אחרי טעות |
 
-- כל תשובה נשמרת עם: נושא ומיומנות, השאלה וגרסת המקור, התשובה והבדיקה, עם רמז או בלי, רמה, סוג שאלה, טעויות נפוצות, זמן, והאם זו חזרה אחרי הפסקה.
-- **תשובה עם רמז לא נספרת כהצלחה עצמאית.** אותה שאלה חמש פעמים היא עדיין ראיה מעטה.
-- **ערעור:** "השאלה לא תקינה / הבדיקה לא הוגנת". שאלה שבבדיקה לא נספרת. שאלה לא תקינה יוצאת מהחישוב, ותיקון ציון שומר את הציון הקודם בהיסטוריה.
-- **איפוס:** לנושא או לקורס. התשובות לא נמחקות, רק מסומנות "לא נספר", ואפשר לבטל.
-- ההתקדמות לא תלויה בספק: החלפת ספק לא משנה אותה.
+- **"עוד אין ראיות"** הוא חוסר מידע, לא ציון נמוך.
+- **תשובה עם רמז** נשמרת כראיה, אבל לא כמו תשובה עצמאית.
+- נושא אב שתתי-הנושאים שלו במצבים שונים מוצג כ**"מעורב"**.
+- **ערעור ותיקון:** אפשר לסמן שאלה כלא תקינה או לתקן בדיקה. ההיסטוריה נשמרת.
+- **איפוס:** אפשר לאפס נושא או קורס. התשובות לא נמחקות, ואפשר לבטל את האיפוס.
+- הכללים הם ניחוש זהיר התחלתי, לא מדידה מכוילת. הפירוט והמגבלות: [docs/PROGRESS_MODEL.md](docs/PROGRESS_MODEL.md).
 
 ## מה יוצא מהמחשב
 
 | נשאר במחשב | יוצא, רק לספק שבחרתם ואישרתם |
 |---|---|
 | כל הקבצים, הפתקים, המטלות, ההתקדמות ומסד הנתונים | קטעי חומר שמוצגים כמקורות בשיחה |
-| מפתחות API (`data\secrets.json`) | ההנחיות שלכם (העדפות הוראה, היקף מטלה) |
+| מפתחות API והרשאות Google (מאגר האישורים של המערכת, או `data\secrets.json`) | ההנחיות שלכם (העדפות הוראה, היקף מטלה) |
 | קבצים מלאים (רק הקטעים הרלוונטיים נשלחים) | התשובה שכתבתם, לבדיקה |
 | | השם שמילאתם בהגדרות ושמות הפרויקטים שבחרתם כדוגמאות (אפשר לכבות) |
 | | בתמלול: קובץ השמע |
@@ -265,7 +288,7 @@ python test/e2e_walkthrough.py    # מעבר בדפדפן על יכולות הנ
 
 ### מה נבדק ומה עדיין לא
 
-- **נבדק:** 44 בדיקות אוטומטיות (כולל תרחישי קבלה A–O), 12 בדיקות הערכה דטרמיניסטיות, שני מעברים מלאים בדפדפן, והעברה של נתוני IJOS אמיתיים, קודם על עותק.
+- **נבדק:** בדיקות אוטומטיות (`npm test`) (כולל תרחישי קבלה A–O), 12 בדיקות הערכה דטרמיניסטיות, שני מעברים מלאים בדפדפן, והעברה של נתוני IJOS אמיתיים, קודם על עותק.
 - **לא נבדק מול שירות אמיתי:** קריאות ל-OpenAI, Anthropic ו-Gemini, ותמלול. הן נבדקו מול שרת דמה שמחקה את המבנה הרשמי של כל API. 9 בדיקות הערכה מחכות למפתח.
 - **לא נבדק על המחשב הזה:** OCR (Tesseract לא מותקן) ווידאו (ffmpeg לא מותקן).
 
@@ -285,7 +308,7 @@ MIT. ראו [LICENSE](LICENSE). רכיבי צד שלישי: [THIRD_PARTY_NOTICES
 - **Grounded teaching.** Materials are split into located chunks (page, slide, section, sheet range, timestamp). Every explanation and question cites them. Invalid citation numbers from a model are dropped. Missing coverage yields "the material does not cover this", unless the learner chose to explore beyond the course, and then content is labelled as enrichment.
 - **Course time is modelled explicitly.** There are five separate facts per topic: planned, present in material, confirmed taught, practiced, mastery evidence. Assignments get versioned scope snapshots that pin source versions.
 - **Honest measurement.** Mastery is computed from append-only attempts. It needs variety, independence (no hints) and delayed retrieval. Disputed or invalidated questions are excluded.
-- **Providers.** Official OpenAI (Responses API), Anthropic (Messages API) and Gemini (generateContent) over raw HTTPS, with no SDKs, so there are no dependencies. Smarto needs API keys: chat subscriptions do not include API access. It supports consent per provider, budgets, bounded retries, cancellation and usage logs. Keys stay in `data/secrets.json` and are never in backups, packages, state or logs. See [docs/providers.md](docs/providers.md).
+- **Providers.** Official OpenAI (Responses API), Anthropic (Messages API) and Gemini (generateContent) over raw HTTPS, with no SDKs, so there are no dependencies. Smarto needs API keys: chat subscriptions do not include API access. It supports consent per provider, budgets, bounded retries, cancellation and usage logs. Keys and Google OAuth tokens live in the OS credential store (Windows DPAPI, macOS Keychain, Linux Secret Service; plaintext `data/secrets.json` with mode 600 only as a labelled fallback) and are never in backups, packages, state or logs. Gemini and NotebookLM setup (Hebrew): [docs/GOOGLE_SETUP.he.md](docs/GOOGLE_SETUP.he.md). See [docs/providers.md](docs/providers.md).
 - **Study packages.** These are declarative JSON that is schema-validated and cannot execute code. Updates merge three ways and never overwrite learner edits. See [docs/package-format.md](docs/package-format.md). The bundled package is `packages/ono-business-information-systems-2026`.
 - **Tests.** `npm test` runs unit and acceptance scenarios with a mock provider. `node eval/run.mjs` runs the evaluation set, and live checks are marked pending without a key. `python test/e2e_smarto.py` runs the browser walkthrough.
 - **Status.** Live-provider behaviour is **not yet verified** against real models. See the verification report in `reports/qa/`.

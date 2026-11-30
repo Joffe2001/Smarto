@@ -8,6 +8,8 @@ import * as work from './views/work.js';
 import * as sys from './views/system.js';
 import * as onboard from './views/onboard.js';
 import * as learn from './views/learn.js';
+import * as imp from './views/import.js';
+import { googlePage } from './views/google.js';
 
 const routes = [
   [/^\/$/, home.dashboard],
@@ -32,6 +34,10 @@ const routes = [
   [/^\/learn$/, learn.startPage],
   [/^\/learn\/(\d+)$/, learn.session],
   [/^\/progress$/, learn.progress],
+  [/^\/import$/, imp.importStart],
+  [/^\/import\/(\d+)$/, imp.importReview],
+  [/^\/ask$/, imp.askPage],
+  [/^\/settings\/(google|notebook)$/, googlePage],
 ];
 
 export function currentRoute() {
@@ -83,6 +89,8 @@ function renderSidebar() {
     <nav class="nav" aria-label="עמודים">
       <a href="#/" ${active(/^\/$|^\/learn/)}><span class="nav-ico" aria-hidden="true">✦</span>היום · ללמוד</a>
       <a href="#/inbox" ${active(/^\/inbox/)}><span class="nav-ico" aria-hidden="true">⇣</span>קורסים וחומרים ${inbox ? html`<span class="count" title="חומרים שלא שויכו לקורס">${inbox}</span>` : ''}</a>
+      <a href="#/import" ${active(/^\/import/)}><span class="nav-ico" aria-hidden="true">⇪</span>ייבוא קבצים</a>
+      <a href="#/ask" ${active(/^\/ask/)}><span class="nav-ico" aria-hidden="true">?</span>לשאול את החומרים</a>
       <a href="#/progress" ${active(/^\/progress/)}><span class="nav-ico" aria-hidden="true">◔</span>תרגול והתקדמות</a>
       <a href="#/tasks" ${active(/^\/tasks|^\/calendar/)}><span class="nav-ico" aria-hidden="true">✓</span>מטלות ומבחנים</a>
     </nav>
@@ -134,6 +142,9 @@ async function boot() {
     if (!hasFiles(e)) return;
     e.preventDefault(); depth = 0; overlay.hidden = true;
     const m = /^\/course\/(\d+)/.exec(currentRoute().path);
+    // Several files or a folder: the bulk import with review. A single file on a course page keeps the quick path.
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+    if (e.dataTransfer.files.length > 1 || entries.some(x => x.isDirectory) || !m) return void (location.hash !== '#/import' && imp.bulkImport([...e.dataTransfer.files]));
     importFiles([...e.dataTransfer.files], { course_id: m ? +m[1] : null });
   });
   // Reminders: checked every 30 s while this tab is open.

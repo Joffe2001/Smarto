@@ -1,7 +1,7 @@
 // SQLite storage (built into Node 22.13+/24 as node:sqlite). One file: <data folder>/study.db
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -58,6 +58,7 @@ export function openDb(file) {
   if (v < 2) migrateTo2(db, v === 0);
   if (v < 3) migrateTo3(db);
   if (v < 4) migrateTo4(db);
+  if (v < 5) migrateTo5(db);
   return db;
 }
 
@@ -151,6 +152,29 @@ CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY, provider TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS progress_resets (id INTEGER PRIMARY KEY, scope TEXT NOT NULL, ref_id INTEGER, before TEXT, created_at TEXT);
 `);
     db.exec('PRAGMA user_version=4');
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// v5: bulk import with a traceable outcome per file, nested topics, material type (separate from topic), courses studied ahead of their semester.
+// Additive only, like v4.
+function migrateTo5(db) {
+  db.exec('BEGIN');
+  try {
+    addCol(db, 'topics', 'parent_id INTEGER');
+    addCol(db, 'topics', "aliases TEXT DEFAULT '[]'");
+    addCol(db, 'resources', "material_type TEXT DEFAULT ''"); // slides | reading | exercise | solution | assignment | summary | transcript | syllabus | other
+    addCol(db, 'resources', 'import_id INTEGER');
+    addCol(db, 'resources', 'solution_for INTEGER'); // answer key -> the exercise it solves
+    addCol(db, 'courses', 'study_now INTEGER DEFAULT 0'); // learner started a planned-semester course early
+    db.exec(`
+CREATE TABLE IF NOT EXISTS imports (id INTEGER PRIMARY KEY, label TEXT DEFAULT '', status TEXT DEFAULT 'receiving', expected INTEGER DEFAULT 0, ai TEXT DEFAULT '', undone_at TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS import_items (id INTEGER PRIMARY KEY, import_id INTEGER NOT NULL, ord INTEGER DEFAULT 0, name TEXT NOT NULL, rel_path TEXT DEFAULT '', size INTEGER DEFAULT 0, sha TEXT,
+  resource_id INTEGER, status TEXT DEFAULT 'received', outcome TEXT DEFAULT '', reason TEXT DEFAULT '', proposal TEXT DEFAULT '{}', evidence TEXT DEFAULT '[]', confidence TEXT DEFAULT '', error TEXT DEFAULT '',
+  duplicate_of INTEGER, version_of INTEGER, created_at TEXT, updated_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_items_import ON import_items(import_id);
+`);
+    db.exec('PRAGMA user_version=5');
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }

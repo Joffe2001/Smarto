@@ -7,7 +7,7 @@ import { bind, refresh, crumbs, courseCrumbs, empty } from '../ui.js';
 
 export const MODES = { learn: 'למד אותי', practice: 'תרגל אותי', stuck: 'נתקעתי', exam: 'הכן אותי למבחן' };
 const MODE_HINT = { learn: 'הסבר קצר ואז שאלה אחת', practice: 'שאלות ברמה מתאימה', stuck: 'נפרק את מה שתקוע, צעד אחר צעד', exam: 'שאלות בסגנון מבחן, בלי רמזים מוקדמים' };
-const STATE_CLASS = { not_assessed: 'st-none', beginning: 'st-begin', developing: 'st-dev', demonstrated: 'st-ok', review: 'st-review' };
+const STATE_CLASS = { not_assessed: 'st-none', beginning: 'st-begin', developing: 'st-dev', supported: 'st-dev', demonstrated: 'st-ok', mixed: 'st-review' };
 const STEPS = [['scope', 'היקף וזמן'], ['question', 'שאלה'], ['evaluate', 'בדיקה'], ['help', 'רמז או הסבר'], ['next', 'הצעד הבא']];
 const stepOf = s => !s ? 'scope' : s === 'question' || s === 'offline_empty' ? 'question' : s === 'retry' || s === 'self_check' ? 'evaluate' : s === 'explained' ? 'help' : 'next';
 export const masteryPill = m => html`<span class="pill ${STATE_CLASS[m?.state] || 'st-none'}" title="${(m?.reasons || []).join(' ')}">${m?.label || 'לא נבדק עדיין'}</span>`;
@@ -257,26 +257,40 @@ export async function editScope(a) {
 // ---------- progress page ----------
 export async function progress(root) {
   const data = await api('GET', '/api/progress');
+  // Nested topics: children under their parent, depth-first.
+  const tree = topics => { const out = []; const walk = (pid, d) => topics.filter(t => (t.parent_id || null) === pid).forEach(t => { out.push({ ...t, depth: d }); walk(t.id, d + 1); }); walk(null, 0); return out; };
   root.innerHTML = str(html`<div class="page">
     <h1>תרגול והתקדמות</h1>
-    <details class="card small"><summary>איך מחושב המצב?</summary><ul>
-      <li><strong>לא נבדק עדיין</strong>: אין תשובות שנבדקו. זה מצב של חוסר מידע, לא של חולשה.</li>
-      <li><strong>בתחילת הדרך</strong>: עוד אין תשובה נכונה בלי רמז, או שהתשובות האחרונות שגויות.</li>
-      <li><strong>מתפתח</strong>: יש הצלחות, אבל חסר גיוון (שאלות שונות, סוגים או רמות) או חזרה אחרי יום לפחות.</li>
-      <li><strong>הבנה הודגמה</strong>: לפחות 3 שאלות שונות, גיוון בסוג או ברמה, הצלחה גם אחרי הפסקה, ורוב האחרונות נכונות.</li>
-      <li><strong>מומלץ לחזור</strong>: עבר זמן מההצלחה האחרונה, או שהתשובה האחרונה שגויה.</li></ul>
-      <p>רמזים, שאלות שבוטלו ושאלות "בבדיקה" לא נספרות כהצלחה עצמאית. אין כאן ציון באחוזים, כי מעט תשובות לא מצדיקות דיוק כזה.</p></details>
+    <details class="card small"><summary>איך מחושב המצב?</summary>
+      <p>שלושה דברים נפרדים, לא ציון אחד:</p>
+      <ul><li><strong>מה התשובות האחרונות מראות</strong>: התשובה האחרונה לכל שאלה, בארבע השאלות השונות האחרונות. טעויות ישנות לא נשארות לתמיד; שאלה שחוזרת נספרת פעם אחת.</li>
+      <li><strong>כמה אפשר לסמוך על זה</strong>: נמוכה עם מעט שאלות; עולה עם שאלות שונות, סוגים או רמות שונים והצלחה אחרי הפסקה.</li>
+      <li><strong>האם הגיע זמן חזרה</strong>: כמה ימים אחרי ההצלחה העצמאית האחרונה, או אחרי טעות.</li></ul>
+      <p>תשובה נכונה עם רמז היא ראיה, אבל לא כמו תשובה עצמאית. "עוד אין ראיות" הוא חוסר מידע, לא ציון נמוך. נושא אב עם תתי-נושאים במצבים שונים מוצג כ"מעורב". הכללים הם ניחוש זהיר התחלתי, לא מדידה מכוילת.</p></details>
     ${data.map(({ course: c, topics }) => html`<section class="card"><h2 class="card-title"><a href="#/course/${c.id}/learn"><bdi>${c.name}</bdi></a></h2>
-      ${topics.length ? html`<ul class="items">${topics.map(t => html`<li class="item"><div class="item-main"><bdi>${t.name}</bdi><div class="item-meta">${t.mastery.reasons[0] || ''}</div></div>
+      ${topics.length ? html`<ul class="items">${tree(topics).map(t => html`<li class="item" style="padding-inline-start:${t.depth * 1.4}rem"><div class="item-main">${t.depth ? html`<span class="muted" aria-hidden="true">↳ </span>` : ''}<bdi>${t.name}</bdi>
+          <div class="item-meta">${t.mastery.state === 'not_assessed' ? 'עוד אין ראיות' : `ביטחון בהערכה: ${t.mastery.confidence_label}`}${t.mastery.review_due ? ' · הגיע זמן חזרה' : t.mastery.due_at ? ` · חזרה ב-${t.mastery.due_at.slice(0, 10)}` : ''}</div></div>
         ${masteryPill(t.mastery)}<button class="btn btn-sm" data-act="evidence" data-id="${t.id}">ראיות</button><a class="btn btn-sm" href="#/learn?course=${c.id}&topic=${t.id}&mode=practice">תרגול</a></li>`)}</ul>
         <p class="small"><button class="btn-link" data-act="reset" data-scope="course" data-id="${c.id}">איפוס התקדמות בקורס…</button></p>` : html`<p class="muted small">אין נושאים.</p>`}</section>`)}
     ${!data.length ? empty('אין קורסים פעילים.') : ''}</div>`);
+  const showEvidence = async id => {
+    const ev = await api('GET', `/api/topics/${id}/evidence`);
+    const m = ev.mastery;
+    await dialog('הראיות לנושא', html`<p>${masteryPill(m)} · ביטחון: ${m.confidence_label || '–'}${m.review_due ? ' · הגיע זמן חזרה' : ''}</p><ul>${m.reasons.map(r => html`<li>${r}</li>`)}</ul>
+      ${ev.attempts.length ? html`<div class="table-wrap"><table class="facts"><thead><tr><th>מתי</th><th>שאלה</th><th>תוצאה</th><th>עצמאי</th><th>סטטוס</th><th><span class="sr-only">תיקון</span></th></tr></thead><tbody>${ev.attempts.map(a => html`<tr><td class="small">${a.created_at.slice(0, 10)}</td><td dir="auto" class="small">${a.prompt.slice(0, 80)}</td>
+        <td>${VERDICT[a.verdict] || a.verdict}${a.regraded_from ? html`<div class="small muted">תוקן מ: ${VERDICT[a.regraded_from] || a.regraded_from}</div>` : ''}</td><td>${a.independent && !a.hints_used ? 'כן' : `רמזים: ${a.hints_used}`}</td>
+        <td class="small">${a.voided ? `לא נספר: ${a.void_reason}` : a.question_status !== 'active' ? a.question_status : ''}</td>
+        <td>${a.voided ? '' : html`<select class="regrade" data-q="${a.question_id}" data-a="${a.id}" aria-label="תיקון הבדיקה"><option value="">תיקון…</option>${options({ correct: 'למעשה נכון', partial: 'למעשה חלקי', incorrect: 'למעשה שגוי', invalid: 'השאלה עצמה לא תקינה' })}</select>`}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">עוד אין תשובות.</p>`}`, {
+      submit: null, cancel: 'סגירה', wide: true,
+      onMount: dlg => dlg.addEventListener('change', async e => {
+        const s = e.target.closest('.regrade'); if (!s?.value) return;
+        const body = s.value === 'invalid' ? { resolution: 'invalid', reason: 'סומנה על ידי הלומד' } : { resolution: 'regrade', attempt_id: +s.dataset.a, verdict: s.value };
+        await api('POST', `/api/questions/${s.dataset.q}/resolve`, body); toast('הבדיקה תוקנה. המצב חושב מחדש.'); dlg.close(); progress(root);
+      }),
+    });
+  };
   bind(root, {
-    evidence: async b => {
-      const ev = await api('GET', `/api/topics/${b.dataset.id}/evidence`);
-      await dialog('הראיות לנושא', html`<p>${masteryPill(ev.mastery)} · ראיות: ${({ none: 'אין', insufficient: 'מעט מדי', some: 'חלקיות', solid: 'מספיקות' })[ev.mastery.evidence]}</p><ul>${ev.mastery.reasons.map(r => html`<li>${r}</li>`)}</ul>
-        <table class="facts"><thead><tr><th>מתי</th><th>שאלה</th><th>תוצאה</th><th>עצמאי</th><th>סטטוס</th></tr></thead><tbody>${ev.attempts.map(a => html`<tr><td class="small">${a.created_at.slice(0, 10)}</td><td dir="auto" class="small">${a.prompt.slice(0, 80)}</td><td>${VERDICT[a.verdict] || a.verdict}${a.regraded_from ? ` (תוקן מ: ${VERDICT[a.regraded_from]})` : ''}</td><td>${a.independent ? 'כן' : `רמזים: ${a.hints_used}`}</td><td class="small">${a.voided ? `לא נספר: ${a.void_reason}` : a.question_status !== 'active' ? a.question_status : ''}</td></tr>`)}</tbody></table>`, { submit: null, cancel: 'סגירה', wide: true });
-    },
+    evidence: b => showEvidence(b.dataset.id),
     reset: async b => {
       if (!await confirmDlg('איפוס התקדמות', 'התשובות לא נמחקות: הן מסומנות "לא נספר" ואפשר לבטל את האיפוס.', 'איפוס')) return;
       const r = await api('POST', '/api/progress/reset', { scope: b.dataset.scope, id: +b.dataset.id });

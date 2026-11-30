@@ -15,6 +15,7 @@ export function createLearning(ctx) {
 
   // ---------- jobs: persisted queue, one at a time, cancellable, survives restarts ----------
   const controllers = new Map();
+  const hooks = {}; // importer.afterChunk
   let busy = false, stopped = false;
   run("UPDATE jobs SET status='queued', message='הופעל מחדש אחרי סגירת השרת' WHERE status='running'"); // restart recovery
   const setJob = (id, set) => { const k = Object.keys(set); run(`UPDATE jobs SET ${k.map(x => x + '=?').join(',')}, updated_at=? WHERE id=?`, ...k.map(x => set[x]), now(), id); };
@@ -46,10 +47,12 @@ export function createLearning(ctx) {
     try {
       const result = j.kind === 'transcribe' ? await transcribeJob(j, ac.signal) : await chunkJob(j, ac.signal);
       setJob(j.id, { status: 'done', progress: 1, message: result.message || 'הסתיים', result: JSON.stringify(result) });
+      if (j.kind === 'import') hooks.afterChunk?.(j.resource_id, null);
     } catch (e) {
       if (stopped) return; // database closed under us (shutdown/restore); the job is re-queued on next start
       const cancelled = ac.signal.aborted;
       setJob(j.id, { status: cancelled ? 'cancelled' : 'failed', message: cancelled ? 'בוטל' : 'נכשל', error: cancelled ? '' : String(e.message).slice(0, 500) });
+      if (j.kind === 'import') hooks.afterChunk?.(j.resource_id, cancelled ? 'בוטל' : e.message);
     } finally { controllers.delete(j.id); busy = false; if (!stopped) setImmediate(pump); }
   }
 
@@ -260,5 +263,5 @@ export function createLearning(ctx) {
   }
 
   return { enqueue, cancel, retry, pump, stop: () => { stopped = true; for (const c of controllers.values()) c.abort(); }, resume: () => { stopped = false; run("UPDATE jobs SET status='queued' WHERE status='running'"); setImmediate(pump); },
-    detect, applyDetections, courseTopics, saveScope, generateSummary, acceptProposal, markStaleFor, resolveCitation, importTranscript, align, KINDS };
+    hooks, detect, applyDetections, courseTopics, saveScope, generateSummary, acceptProposal, markStaleFor, resolveCitation, importTranscript, align, KINDS };
 }

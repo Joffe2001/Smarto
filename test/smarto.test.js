@@ -213,11 +213,11 @@ test('E: weak answer → hints → full explanation → easier new exercise; pro
   assert.match(teach.user, /easier question/); assert.match(teach.user, /Target difficulty: 1/);
   const m = r.topic.mastery;
   assert.equal(m.state, 'beginning'); assert.equal(m.evidence, 'insufficient');
-  assert.ok(m.reasons.some(x => /מעט ראיות/.test(x)));
+  assert.equal(m.confidence, 'low', 'little evidence is shown as low confidence, not hidden in the label');
   await app.stop(); await mock.close();
 });
 
-test('mastery: one easy question repeated never shows understanding; needs variety and delayed retrieval', () => {
+test('mastery: one easy question repeated never shows understanding; review due is tracked separately', () => {
   const day = 864e5, now = Date.now();
   const at = (i, q, d, extra = {}) => ({ question_id: q, verdict: 'correct', independent: 1, hints_used: 0, difficulty: 1, format: 'short', created_at: new Date(now - d * day + i).toISOString(), ...extra });
   const same = [0, 1, 2, 3, 4].map(i => at(i, 7, 0));
@@ -225,9 +225,9 @@ test('mastery: one easy question repeated never shows understanding; needs varie
   assert.equal(m1.state, 'developing'); assert.ok(m1.reasons.some(r => /אותה שאלה/.test(r)));
   const varied = [at(0, 1, 3), at(1, 2, 3, { format: 'mcq' }), at(2, 3, 1, { difficulty: 2 })];
   assert.equal(topicMastery(varied, { now }).state, 'demonstrated');
-  assert.equal(topicMastery([...varied, at(3, 4, 0, { verdict: 'incorrect' })], { now }).state, 'review');
+  assert.equal(topicMastery([...varied, at(3, 4, 0, { verdict: 'incorrect' })], { now }).review_due, true, 'a miss after successes makes review due (separate from performance)');
   assert.equal(topicMastery(varied.map(a => ({ ...a, voided: 1 })), { now }).state, 'not_assessed');
-  assert.equal(topicMastery([at(0, 1, 0, { hints_used: 2, independent: 0 })], { now }).state, 'beginning');
+  assert.equal(topicMastery([at(0, 1, 0, { hints_used: 2, independent: 0 })], { now }).state, 'supported', 'correct with hints is evidence, but not independent');
 });
 
 test('F: disputed/invalid question is removed from scoring; regrade keeps history', async () => {
