@@ -303,7 +303,7 @@ test('H + J: switching providers keeps learning state; outages retry a bounded n
   const msgs = (await app.call('GET', `/api/tutor/sessions/${v.session.id}`)).body.messages.length;
   const k2 = mock.calls.length; mock.failNext('gemini', 99);
   const bad = await app.call('POST', `/api/tutor/sessions/${v.session.id}/next`, {});
-  assert.equal(bad.status, 502); assert.equal(mock.calls.length - k2, 3, 'max 1 + 2 retries');
+  assert.equal(bad.status, 502); assert.equal(mock.calls.length - k2, 5, 'bounded: one try on each of 2 other models of the same provider, then 1 + 2 retries');
   assert.equal((await app.call('GET', `/api/tutor/sessions/${v.session.id}`)).body.messages.length, msgs);
   mock.failNext('gemini', 0);
   // cancellation

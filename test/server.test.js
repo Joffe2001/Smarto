@@ -35,7 +35,7 @@ test('clean first launch: no personal data, no courses, onboarding pending', asy
   const s = (await app.call('GET', '/api/state')).body;
   for (const t of ['years', 'semesters', 'courses', 'resources', 'assignments', 'exams', 'projects', 'applications']) assert.equal(s[t].length, 0, `${t} empty`);
   assert.equal(s.settings.onboarded, undefined);
-  assert.equal(s.meta.schema, 5);
+  assert.equal(s.meta.schema, 6);
   assert.equal((await app.call('GET', '/api/health')).body.app, 'smarto');
   await app.stop();
 });
@@ -159,7 +159,7 @@ test('existing-user upgrade: schema 1 to 3 keeps every record, turns fixed targe
   makeV1(dir);
   const app = await start(dir);
   const s = (await app.call('GET', '/api/state')).body;
-  assert.equal(s.meta.schema, 5);
+  assert.equal(s.meta.schema, 6);
   assert.equal(s.courses.length, 6, 'courses preserved');
   assert.equal(s.resources[0].title, 'פתק ישן');
   assert.equal((await app.call('GET', `/api/rows/resources/${s.resources[0].id}`)).body.body, 'תוכן שחייב לשרוד');

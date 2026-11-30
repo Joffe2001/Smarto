@@ -199,11 +199,19 @@ export function createLearning(ctx) {
 
   // ---------- summaries ----------
   const KINDS = { topic_short: 'סיכום קצר', topic_detailed: 'הסבר מפורט', exam_sheet: 'דף חזרה למבחן', master: 'סיכום קורס מתגלגל' };
-  async function generateSummary({ course_id, topic_id, kind = 'topic_short', signal }) {
+  async function generateSummary({ course_id, topic_id, resource_ids = [], kind = 'topic_short', signal }) {
     const provider = providers.primary();
     if (!provider) throw Object.assign(new Error('יצירת סיכום צריכה ספק AI. סיכומים ששמרתם זמינים גם בלי.'), { status: 400 });
     if (!KINDS[kind]) throw Object.assign(new Error('סוג סיכום לא מוכר'), { status: 400 });
-    const fake = { course_id: Number(course_id), topic_id: Number(topic_id) || null, scope: 'course', mode: 'learn', minutes: 15 };
+    // Selected files: the summary goes under the topic they share (or the chosen topic), else under the course.
+    const picked = (Array.isArray(resource_ids) ? resource_ids : []).map(Number).filter(id => getRow('resources', id)?.deleted_at === null);
+    course_id = Number(course_id) || getRow('topics', Number(topic_id))?.course_id || (picked[0] && getRow('resources', picked[0]).course_id);
+    if (!course_id) throw Object.assign(new Error('סיכום נשמר תחת קורס: קודם משייכים את הקובץ לקורס (בדף הייבוא).'), { status: 400 });
+    if (!Number(topic_id) && picked.length) {
+      const shared = q(`SELECT topic_id, COUNT(*) n FROM resource_topics WHERE resource_id IN (${picked.map(() => '?').join(',')}) GROUP BY topic_id HAVING n=? ORDER BY topic_id LIMIT 1`, ...picked, picked.length)[0];
+      topic_id = shared?.topic_id || null;
+    }
+    const fake = { course_id: Number(course_id), topic_id: Number(topic_id) || null, scope: 'course', mode: 'learn', minutes: 15, resource_ids: JSON.stringify(picked) };
     const { chunks, topics } = tutor.retrieve(fake, { limit: kind === 'master' ? 14 : 8 });
     if (!chunks.length) throw Object.assign(new Error('אין חומר מעובד לנושא הזה. העלו חומר וחכו לסיום העיבוד.'), { status: 400 });
     const style = { topic_short: 'a short topic summary (max ~200 words, bullet points)', topic_detailed: 'a detailed explanation with one worked example', exam_sheet: 'an exam revision sheet: key definitions, formulas, typical pitfalls, 5 self-check questions', master: 'an evolving master summary of the whole course so far, organised by topic' }[kind];
@@ -215,22 +223,24 @@ export function createLearning(ctx) {
     const c = tutor.cite(nums, chunks);
     const valid = new Set(c.list.map(x => x.n));
     const body = j.body_md.replace(/\[S(\d+)\]/g, (m, n) => valid.has(+n) ? `[${n}]` : '') + (j.contradictions.length ? `\n\n### ⚠️ סתירות בין מקורות\n${j.contradictions.map(x => `- ${x.text} ${x.citations.filter(n => valid.has(n)).map(n => `[${n}]`).join(' ')}`).join('\n')}` : '');
-    const title = `${KINDS[kind]}: ${topics[0]?.name || getRow('courses', course_id)?.name}`;
-    const existing = one("SELECT * FROM resources WHERE course_id=? AND gen_kind=? AND gen_topic_id IS ? AND deleted_at IS NULL", course_id, kind, fake.topic_id);
+    const title = `${KINDS[kind]}: ${picked.length === 1 ? getRow('resources', picked[0]).title : topics[0]?.name || getRow('courses', course_id)?.name}`;
+    // Same subject again = a new revision of the same summary (history kept), never a duplicate.
+    const existing = one("SELECT * FROM resources WHERE course_id=? AND gen_kind=? AND gen_topic_id IS ? AND title=? AND deleted_at IS NULL", course_id, kind, fake.topic_id, title);
+    const where = { course_id: Number(course_id), topic_id: fake.topic_id, course: getRow('courses', course_id)?.name, topic: fake.topic_id ? getRow('topics', fake.topic_id)?.name : null };
     if (existing && (existing.body ?? '') !== (existing.gen_body ?? '')) {
       // Learner edited it: never overwrite. Store a proposal they can compare and accept.
       const p = insert('proposals', { course_id, resource_id: existing.id, kind: 'summary_update', body_md: body, origin: `${provider}:${out.model}`, source_ids: JSON.stringify(c.list), status: 'open' });
-      return { proposal: p, resource_id: existing.id, invalid_citations: c.invalid };
+      return { proposal: p, resource_id: existing.id, invalid_citations: c.invalid, where };
     }
     return tx(() => {
       if (existing) {
-        run('INSERT INTO resource_versions (resource_id, body, label, created_at) VALUES (?,?,?,?)', existing.id, existing.body, 'לפני עדכון סיכום', now());
+        const ver = insert('resource_versions', { resource_id: existing.id, body: existing.body, label: 'לפני עדכון סיכום' });
         run('UPDATE resources SET body=?, gen_body=?, text_content=?, citations=?, stale=0, updated_at=? WHERE id=?', body, body, body, JSON.stringify(c.list), now(), existing.id);
-        return { resource: getRow('resources', existing.id), invalid_citations: c.invalid };
+        return { resource: getRow('resources', existing.id), updated: true, undo_version_id: ver.id, invalid_citations: c.invalid, where };
       }
       const r = insert('resources', { course_id, title, kind: 'note', role: 'summary', source: 'ai', body, gen_body: body, text_content: body, gen_kind: kind, gen_topic_id: fake.topic_id, citations: JSON.stringify(c.list), notes: `נוצר ע״י ${provider}:${out.model}` });
       if (fake.topic_id) run('INSERT OR IGNORE INTO resource_topics VALUES (?,?)', r.id, fake.topic_id);
-      return { resource: r, invalid_citations: c.invalid };
+      return { resource: r, created: true, invalid_citations: c.invalid, where };
     });
   }
   function acceptProposal(pid) {

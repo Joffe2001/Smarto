@@ -1,7 +1,7 @@
 // SQLite storage (built into Node 22.13+/24 as node:sqlite). One file: <data folder>/study.db
 import { DatabaseSync } from 'node:sqlite';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -59,6 +59,7 @@ export function openDb(file) {
   if (v < 3) migrateTo3(db);
   if (v < 4) migrateTo4(db);
   if (v < 5) migrateTo5(db);
+  if (v < 6) { addCol(db, 'sessions', "resource_ids TEXT DEFAULT '[]'"); db.exec('PRAGMA user_version=6'); } // v6: lessons on selected files
   return db;
 }
 

@@ -1,3 +1,4 @@
+import { studyHome } from './views/study.js';
 import { html, raw, str, $, errorToast, hasUnsaved, toast } from './util.js';
 import { S, reload, T, courses, byId, dueReminders, resetSavers } from './store.js';
 import { quickCapture, importFiles, reminderBar } from './ui.js';
@@ -12,7 +13,8 @@ import * as imp from './views/import.js';
 import { googlePage } from './views/google.js';
 
 const routes = [
-  [/^\/$/, home.dashboard],
+  [/^\/$/, studyHome],
+  [/^\/overview$/, home.dashboard],
   [/^\/welcome$/, onboard.welcome],
   [/^\/plan$/, onboard.plan],
   [/^\/inbox$/, course.inbox],
@@ -87,13 +89,16 @@ function renderSidebar() {
   sb.innerHTML = str(html`
     <a class="brand" href="#/" aria-label="Smarto, דף הבית">${raw(LOGO)}<span class="brand-text"><span class="brand-name" dir="ltr">Smarto</span><span class="brand-tag">המורה האישי שלך, בקצב של הקורס שלך</span></span></a>
     <nav class="nav" aria-label="עמודים">
-      <a href="#/" ${active(/^\/$|^\/learn/)}><span class="nav-ico" aria-hidden="true">✦</span>היום · ללמוד</a>
-      <a href="#/inbox" ${active(/^\/inbox/)}><span class="nav-ico" aria-hidden="true">⇣</span>קורסים וחומרים ${inbox ? html`<span class="count" title="חומרים שלא שויכו לקורס">${inbox}</span>` : ''}</a>
-      <a href="#/import" ${active(/^\/import/)}><span class="nav-ico" aria-hidden="true">⇪</span>ייבוא קבצים</a>
-      <a href="#/ask" ${active(/^\/ask/)}><span class="nav-ico" aria-hidden="true">?</span>לשאול את החומרים</a>
-      <a href="#/progress" ${active(/^\/progress/)}><span class="nav-ico" aria-hidden="true">◔</span>תרגול והתקדמות</a>
-      <a href="#/tasks" ${active(/^\/tasks|^\/calendar/)}><span class="nav-ico" aria-hidden="true">✓</span>מטלות ומבחנים</a>
+      <a href="#/" ${active(/^\/$|^\/learn/)}><span class="nav-ico" aria-hidden="true">✦</span>ללמוד</a>
+      <a href="#/import" ${active(/^\/import/)}><span class="nav-ico" aria-hidden="true">⇪</span>העלאת חומר</a>
+      <a href="#/progress" ${active(/^\/progress/)}><span class="nav-ico" aria-hidden="true">◔</span>התקדמות</a>
     </nav>
+    <details class="nav-more" ${/^\/(inbox|ask|tasks|calendar|overview)/.test(path) ? raw('open') : ''}><summary>עוד</summary><nav class="nav" aria-label="עוד עמודים">
+      <a href="#/inbox" ${active(/^\/inbox/)}><span class="nav-ico" aria-hidden="true">⇣</span>קבצים שלא שויכו ${inbox ? html`<span class="count">${inbox}</span>` : ''}</a>
+      <a href="#/ask" ${active(/^\/ask/)}><span class="nav-ico" aria-hidden="true">?</span>חיפוש בחומרים</a>
+      <a href="#/overview" ${active(/^\/overview/)}><span class="nav-ico" aria-hidden="true">▦</span>סקירה: מטלות ומועדים</a>
+      <a href="#/tasks" ${active(/^\/tasks|^\/calendar/)}><span class="nav-ico" aria-hidden="true">✓</span>מטלות ומבחנים</a>
+    </nav></details>
     ${visible.map(s => html`<section class="nav-sem">
       <h2 class="nav-head"><a href="#/semester/${s.id}" ${active(new RegExp(`^/semester/${s.id}$`))}>${byId('years', s.year_id)?.name} · ${s.name}</a>${s.status !== 'active' ? html` <span class="muted small">(${s.status === 'planned' ? 'עתידי' : 'הסתיים'})</span>` : ''}</h2>
       <ul class="nav-courses">${courses().filter(c => c.semester_id === s.id).map(c => html`<li><a href="#/course/${c.id}" ${active(new RegExp(`^/course/${c.id}(/|$)`))}><span class="dot" style="--c:${c.color || 'var(--accent)'}"></span><bdi>${c.name}</bdi></a></li>`)}</ul>

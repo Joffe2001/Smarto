@@ -20,6 +20,7 @@ export function providerCode(status, body = '') {
   if (status === 403) return 'permission';
   if (status === 404) return 'model';
   if (status === 429) return 'rate_limit';
+  if (status === 503 || /high demand|overloaded|UNAVAILABLE/i.test(body)) return 'busy';
   return 'provider_error';
 }
 export const CODE_HE = {
@@ -30,6 +31,7 @@ export const CODE_HE = {
   rate_limit: 'הגעתם למגבלת קצב או מכסה אצל הספק (429). נסו שוב מאוחר יותר, או בדקו את המכסות בחשבון.',
   network: 'אין חיבור לספק: בדקו חיבור לאינטרנט, חומת אש או proxy.',
   timeout: 'הספק לא ענה בזמן.',
+  busy: 'המודל עמוס כרגע אצל הספק (503). זה זמני: נסו שוב בעוד דקה, או בחרו מודל אחר בשירותי Google.',
 };
 export class ProviderError extends Error {
   constructor(message, { status = 502, code = 'provider_error', retryable = false } = {}) { super(message); this.status = status; this.code = code; this.retryable = retryable; this.extra = { code }; }
@@ -134,12 +136,20 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
     if (!c.key) throw new ProviderError(`לא הוגדר מפתח API ל-${PROVIDERS[id].label}. הגדרות → AI.`, { status: 400, code: 'no_key' });
     if (settings(`ai.${id}.consent`) !== '1') throw new ProviderError(`עוד לא אישרת שליחת תוכן ל-${PROVIDERS[id].label}. הגדרות → AI.`, { status: 403, code: 'consent' });
     checkBudget(sessionId);
-    const req = adapters[id].gen({ ...c, system, user, schema, maxTokens });
     const log = (o) => run('INSERT INTO usage (provider, model, purpose, session_id, input_tokens, output_tokens, cost_usd, status, error, shared_summary, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       id, c.model, purpose, sessionId, o.input || 0, o.output || 0, o.cost ?? null, o.status, o.error || '', shared, now());
+    // Overloaded model (5xx, e.g. Gemini "high demand"): try the next model of the SAME provider. Never another provider:
+    // the learner consented to this one. Live finding 2026-11-30: gemini-3.8-flash answered 503 for minutes at a time.
+    const chain = [c.model, ...PROVIDERS[id].models.filter(m => m !== c.model)].slice(0, 3);
     let data;
-    try { data = await call(id, req, { signal }); }
-    catch (e) { log({ status: e.code === 'cancelled' ? 'cancelled' : 'error', error: e.message }); throw e; }
+    for (let i = 0; ; i++) {
+      c.model = chain[i];
+      try { data = await call(id, adapters[id].gen({ ...c, system, user, schema, maxTokens }), { signal, retries: i < chain.length - 1 ? 0 : 2 }); break; } // busy model: move on at once instead of waiting
+      catch (e) {
+        log({ status: e.code === 'cancelled' ? 'cancelled' : 'error', error: e.message });
+        if (!['provider_error', 'busy', 'timeout'].includes(e.code) || !e.retryable || i === chain.length - 1) throw e;
+      }
+    }
     const out = adapters[id].parse(data);
     const p = price(id, c.model);
     const cost = p ? (out.input * p.in + out.output * p.out) / 1e6 : null;
@@ -190,5 +200,12 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
     } catch (e) { run('INSERT INTO usage (provider, model, purpose, status, error, shared_summary, created_at) VALUES (?,?,?,?,?,?,?)', id, 'whisper-1', purpose, 'error', e.message, `קובץ אודיו: ${name}`, t0); throw e; }
   }
 
-  return { secrets, status, generate, test, transcribe, spend, price, primary: () => { const p = settings('ai.primary'); return p && secrets.key(p) ? p : null; } };
+  return { secrets, status, generate, test, transcribe, spend, price, primary };
+  // The chosen provider if it has a key; otherwise the first one with a key and consent, then any with a key. A saved key alone must never leave
+  // the tutor silently offline (round-4 bug: ai.primary was never written, so every lesson fell back to the offline bank).
+  function primary() {
+    const p = settings('ai.primary'); if (p && secrets.key(p)) return p;
+    const keyed = Object.keys(PROVIDERS).filter(id => secrets.key(id));
+    return keyed.find(id => settings(`ai.${id}.consent`) === '1') || keyed[0] || null;
+  }
 }

@@ -8,8 +8,6 @@ import { bind, refresh, crumbs, courseCrumbs, empty } from '../ui.js';
 export const MODES = { learn: 'למד אותי', practice: 'תרגל אותי', stuck: 'נתקעתי', exam: 'הכן אותי למבחן' };
 const MODE_HINT = { learn: 'הסבר קצר ואז שאלה אחת', practice: 'שאלות ברמה מתאימה', stuck: 'נפרק את מה שתקוע, צעד אחר צעד', exam: 'שאלות בסגנון מבחן, בלי רמזים מוקדמים' };
 const STATE_CLASS = { not_assessed: 'st-none', beginning: 'st-begin', developing: 'st-dev', supported: 'st-dev', demonstrated: 'st-ok', mixed: 'st-review' };
-const STEPS = [['scope', 'היקף וזמן'], ['question', 'שאלה'], ['evaluate', 'בדיקה'], ['help', 'רמז או הסבר'], ['next', 'הצעד הבא']];
-const stepOf = s => !s ? 'scope' : s === 'question' || s === 'offline_empty' ? 'question' : s === 'retry' || s === 'self_check' ? 'evaluate' : s === 'explained' ? 'help' : 'next';
 export const masteryPill = m => html`<span class="pill ${STATE_CLASS[m?.state] || 'st-none'}" title="${(m?.reasons || []).join(' ')}">${m?.label || 'לא נבדק עדיין'}</span>`;
 const LINKS = { openai: ['https://platform.openai.com/api-keys', 'https://openai.com/api/pricing/'], anthropic: ['https://console.anthropic.com/settings/keys', 'https://www.anthropic.com/pricing#api'], gemini: ['https://aistudio.google.com/apikey', 'https://ai.google.dev/gemini-api/docs/pricing'] };
 const PURPOSE = { teach: 'הסבר ושאלה', grade: 'בדיקת תשובה', hint: 'רמז', review: 'בדיקה בספק שני', summary: 'סיכום', transcribe: 'תמלול', test: 'בדיקת חיבור' };
@@ -48,6 +46,14 @@ export async function startPage(root, _, query) {
   const mode = MODES[query.get('mode')] ? query.get('mode') : 'learn';
   const tid = Number(query.get('topic')) || '';
   const aid = Number(query.get('assignment')) || '';
+  // Links from a topic or an assignment start the lesson straight away. Anything else goes to the material picker.
+  // The full form (time, scope, notes) stays available at #/learn?advanced=1.
+  if (!query.get('advanced')) {
+    if (!tid && !aid) return location.replace('#/');
+    root.innerHTML = str(html`<div class="page narrow"><p class="loading" role="status">מכין שיעור מהחומר…</p></div>`);
+    try { const v = await api('POST', '/api/tutor/sessions', { course_id: cid, topic_id: tid, assignment_id: aid, mode }); return location.replace(`#/learn/${v.session.id}`); }
+    catch (e) { root.innerHTML = str(html`<div class="page narrow"><div class="notice"><p>${e.message}</p><a class="btn" href="#/">חזרה לבחירת חומר</a></div></div>`); return; }
+  }
   const topics = cid ? await api('GET', `/api/courses/${cid}/topics`) : [];
   const asg = T('assignments').filter(a => a.course_id === cid);
   const prefs = await api('GET', '/api/tutor/prefs');
@@ -89,16 +95,14 @@ function citeChips(list) {
 }
 function drawSession(root, v) {
   const s = v.session, q = v.question, c = byId('courses', s.course_id);
-  const step = stepOf(s.step);
   const busy = !!inflight;
   const answered = ['answered', 'explained', 'done'].includes(s.step);
   const allCites = [...new Map(v.messages.flatMap(m => m.citations || []).map(x => [x.chunk_id, x])).values()];
   root.innerHTML = str(html`<div class="page learn-page">
     ${courseCrumbs(s.course_id, [[MODES[s.mode]]])}
-    <header class="page-head"><div><h1>${MODES[s.mode]}${v.topic ? html`: <bdi>${v.topic.name}</bdi>` : ''}</h1>
-      <p class="muted small">${v.scope.kind === 'assignment' ? html`היקף מטלה, גרסה ${v.scope.version}: ${v.scope.topics.map(t => t.name).join(', ') || 'לפי מקורות'}${v.scope.techniques.length ? ` · מותר: ${v.scope.techniques.join(', ')}` : ''}` : v.scope.kind === 'explore' ? 'מצב הרחבה: תוכן מעבר לקורס יסומן "העשרה"' : 'נשארים בחומרי הקורס'} · ${s.minutes} דק׳ · ${v.provider ? html`ספק: <bdi dir="ltr">${v.provider}</bdi>` : 'ללא ספק AI (שאלות שמורות)'}</p></div>
-      <div class="actions">${v.topic ? masteryPill(v.topic.mastery) : ''}<button class="btn" data-act="end" ${s.status !== 'active' ? raw('disabled') : ''}>סיום ושמירה</button></div></header>
-    <ol class="learn-steps" aria-label="שלבי השיחה">${STEPS.map(([k, l]) => html`<li class="${k === step ? 'on' : ''}" ${k === step ? raw('aria-current="step"') : ''}>${l}</li>`)}</ol>
+    <header class="page-head"><div><h1>${MODES[s.mode]}${v.topic ? html`: <bdi>${v.topic.name}</bdi>` : v.resources?.length === 1 ? html`: <bdi>${v.resources[0].title}</bdi>` : ''}</h1>
+      <p class="muted small">${v.resources?.length > 1 ? html`מתוך ${v.resources.length} קבצים: <bdi>${v.resources.map(r => r.title).join(' · ')}</bdi>` : v.scope.kind === 'assignment' ? html`היקף מטלה, גרסה ${v.scope.version}` : v.scope.kind === 'explore' ? 'כולל העשרה מעבר לקורס, מסומנת' : 'מתוך חומרי הקורס'}${v.provider ? '' : html` · <a href="#/settings/google">המורה לא מחובר: חיבור Gemini</a>`}</p></div>
+      <div class="actions">${v.topic ? masteryPill(v.topic.mastery) : ''}<button class="btn btn-sm" data-act="end" ${s.status !== 'active' ? raw('disabled') : ''}>סיום</button></div></header>
     <div class="learn-grid">
       <section class="convo" aria-label="שיחה" aria-live="polite">
         ${v.messages.filter(m => !(q && s.status === 'active' && m.kind === 'question' && m.content === q.prompt)).map(m => html`<article class="msg msg-${m.role} msg-${m.kind || 'text'}">
@@ -121,7 +125,10 @@ function drawSession(root, v) {
           <p class="small"><button type="button" class="btn-link" data-act="dispute">השאלה לא תקינה / הבדיקה לא הוגנת</button></p>
         </article>` : ''}
         ${s.status === 'active' ? html`<div class="actions">${answered || s.step === 'offline_empty' || !q ? html`<button class="btn btn-primary" data-act="next" ${busy ? raw('disabled') : ''}>${answered ? 'לשאלה הבאה' : 'להתחיל'}</button>` : ''}${busy ? html`<span class="loading muted small">חושב…</span><button class="btn" data-act="cancel">ביטול</button>` : ''}</div>`
-          : html`<div class="notice"><p>השיחה הסתיימה ונשמרה.${s.next_step ? html` הצעד הבא: <span dir="auto">${s.next_step}</span>` : ''}</p><a class="btn" href="#/learn?course=${s.course_id}${s.topic_id ? `&topic=${s.topic_id}` : ''}">שיחה חדשה</a></div>`}
+          : html`<div class="notice"><p>השיעור הסתיים ונשמר.${s.next_step ? html` הצעד הבא: <span dir="auto">${s.next_step}</span>` : ''}</p><a class="btn" href="#/">שיעור חדש</a></div>`}
+        ${s.status === 'active' ? html`<form id="say" class="say-bar"><label class="sr-only" for="say-box">שאלה למורה</label>
+          <input id="say-box" name="text" dir="auto" autocomplete="off" placeholder="לא הבנתי משהו? שאלו כאן…" ${busy ? raw('disabled') : ''}>
+          <button class="btn" ${busy ? raw('disabled') : ''}>שליחה</button><button type="button" class="btn" data-act="explain" ${busy ? raw('disabled') : ''}>רק תסביר</button></form>` : ''}
       </section>
       <aside class="sources" aria-label="מקורות">
         <h2 class="card-title">מקורות</h2>
@@ -136,13 +143,16 @@ function drawSession(root, v) {
     const ac = new AbortController(); inflight = ac; drawSession(root, v);
     try { const r = await fetch(url, { method: 'POST', signal: ac.signal, headers: { 'x-smarto': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await r.json(); if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`); inflight = null; drawSession(root, data); if (data.attempt) announce(data.attempt); }
-    catch (e) { inflight = null; drawSession(root, v); if (e.name !== 'AbortError') errorToast(e); else toast('בוטל. שום דבר לא אבד.'); }
+    catch (e) { inflight = null; drawSession(root, v); if (e.name !== 'AbortError') { errorToast(e); const c = $('.convo', root); c?.insertAdjacentHTML('beforeend', str(html`<p class="notice error-line" role="alert">${e.message}${/Gemini|מפתח|ספק|אישרת/.test(e.message) ? html` · <a href="#/settings/google">לשירותי Google</a>` : ''}</p>`)); } else toast('בוטל. שום דבר לא אבד.'); }
   };
   const base = `/api/tutor/sessions/${s.id}`;
   const f = $('#ans', root);
   if (f) f.onsubmit = e => { e.preventDefault(); go(`${base}/answer`, { answer: new FormData(f).get('answer') }); };
+  const sf = $('#say', root);
+  if (sf) sf.onsubmit = e => { e.preventDefault(); const t = new FormData(sf).get('text').trim(); if (t) go(`${base}/say`, { text: t }); };
   bind(root, {
     next: () => go(`${base}/next`),
+    explain: () => go(`${base}/say`, { explain: true, text: $('#say-box', root)?.value.trim() || '' }),
     hint: () => go(`${base}/hint`),
     cancel: () => inflight?.abort(),
     self: b => go(`${base}/answer`, { self_verdict: b.dataset.v }),

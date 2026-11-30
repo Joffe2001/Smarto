@@ -541,3 +541,36 @@ label.check { display: flex; gap: .5rem; align-items: flex-start; }
 .nb-manual { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; margin-top: .4rem; }
 .nb-manual label { display: grid; gap: .15rem; flex: 1; min-width: 14rem; }
 .nb-actions { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+
+/* ---------- study home: pick material, then one action (round 5) ---------- */
+.study { max-width: 860px; padding-bottom: 7rem; }
+.study-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-block: .5rem 1rem; }
+.study-head h1 { margin: 0; }
+.resume-card { display: flex; flex-direction: column; gap: .15rem; padding: 1rem 1.2rem; border: 1px solid var(--line); border-inline-start: 4px solid var(--accent); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-decoration: none; margin-bottom: 1.25rem; }
+.resume-card strong { font-size: 1.15rem; }
+.resume-card:hover { border-color: var(--accent); }
+.library { display: flex; flex-direction: column; gap: .75rem; }
+.lib-course { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .35rem .9rem; }
+.lib-course > summary { cursor: pointer; padding: .55rem 0; font-weight: 700; display: flex; align-items: center; gap: .5rem; }
+.lib-course .dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+.lib-topic { padding-block: .25rem .5rem; border-top: 1px solid var(--line-2); }
+.lib-files { list-style: none; margin: 0; padding: 0 1.6rem 0 0; }
+.lib-files li { display: flex; align-items: center; gap: .5rem; }
+.lib-row { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .4rem .25rem; border-radius: var(--radius-sm); cursor: pointer; flex: 1; min-width: 0; }
+.lib-row:hover { background: var(--surface-2); }
+.lib-row input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); flex-shrink: 0; }
+.lib-row.not-ready { cursor: default; color: var(--muted); }
+.lib-topic-row { font-size: 1rem; }
+.lib-loose { margin: .4rem 0 0; }
+.lib-open { white-space: nowrap; }
+.tag { font-size: .75rem; padding: .05rem .45rem; border-radius: 999px; background: var(--accent-2); color: var(--accent-text); }
+.study-bar { position: sticky; bottom: 0; display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); z-index: 5; }
+.study-bar .btn-primary { font-size: 1.05rem; padding-inline: 1.4rem; }
+.bar-msg { flex-basis: 100%; margin: 0; color: var(--warn); }
+.bar-msg:empty { display: none; }
+.summary-done { margin-top: 1rem; }
+.say-bar { display: flex; gap: .5rem; margin-top: 1rem; flex-wrap: wrap; }
+.say-bar input { flex: 1; min-width: 12rem; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.error-line { color: var(--danger); border-color: var(--danger-line); background: var(--danger-bg); }
+.nav-more > summary { cursor: pointer; color: var(--muted); padding: .35rem .65rem; font-size: .9rem; list-style-position: inside; }
+.ready-cta { margin-block: 1rem; }

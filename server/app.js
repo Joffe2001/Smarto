@@ -556,6 +556,24 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
   const providers = createProviders({ dataDir, settings: settingVal, run, one, now, bases: providerBases, ...(fetchImpl ? { fetchImpl } : {}) });
   const sctx = { q, one, run, insert, update, getRow, tx, now, settings: settingVal, providers, blobPath, dirs };
   const tutor = createTutor(sctx);
+  // What can be studied right now: courses → topics → files, each file with an honest readiness state.
+  function library() {
+    const live = q("SELECT c.id, c.name, c.color FROM courses c LEFT JOIN semesters s ON s.id=c.semester_id WHERE c.deleted_at IS NULL AND c.archived=0 AND ((s.status='active' AND s.deleted_at IS NULL) OR c.study_now=1 OR EXISTS (SELECT 1 FROM resources r WHERE r.course_id=c.id AND r.deleted_at IS NULL)) ORDER BY c.sort, c.id");
+    const res = q(`SELECT r.id, r.course_id, r.title, r.kind, r.material_type, r.gen_kind, r.text_status, r.blob_sha, r.updated_at,
+        (SELECT COUNT(*) FROM chunks c WHERE c.resource_id=r.id AND c.blob_sha IS r.blob_sha) chunks,
+        (SELECT status FROM jobs j WHERE j.resource_id=r.id AND j.status IN ('queued','running') LIMIT 1) job
+      FROM resources r WHERE r.deleted_at IS NULL AND (r.course_id IS NOT NULL OR r.import_id IS NOT NULL) ORDER BY r.created_at DESC`);
+    const links = q('SELECT resource_id, topic_id FROM resource_topics');
+    const sync = Object.fromEntries(q('SELECT resource_id, state FROM notebook_sync').map(x => [x.resource_id, x.state]));
+    const state = r => r.chunks > 0 || (r.gen_kind && r.text_status !== 'failed') ? 'ready' : r.job ? 'processing' : r.blob_sha ? 'unreadable' : 'empty';
+    const unfiled = res.some(r => r.course_id == null) ? [{ id: 0, name: 'עוד לא שויכו לקורס', color: '', unfiled: true }] : [];
+    return { provider: providers.primary(), courses: [...live, ...unfiled].map(c => ({ ...c,
+      topics: q('SELECT id, name, parent_id FROM topics WHERE course_id=? AND deleted_at IS NULL ORDER BY sort, id', c.id),
+      resources: res.filter(r => (r.course_id ?? 0) === c.id).map(r => ({ id: r.id, title: r.title, kind: r.kind, type: r.gen_kind ? 'generated_summary' : r.material_type || '', state: state(r), reason: state(r) === 'unreadable' ? r.text_status : '', updated_at: r.updated_at,
+        topic_ids: links.filter(l => l.resource_id === r.id).map(l => l.topic_id), notebook: sync[r.id] || null })) })),
+      resume: tutor.today().resume.slice(0, 1).map(s => ({ ...s, file: (() => { try { return JSON.parse(s.resource_ids || '[]'); } catch { return []; } })().map(id => getRow('resources', id)?.title).filter(Boolean).join(' · '),
+        next_step: s.step === 'question' || s.step === 'retry' ? 'שאלה מחכה לתשובה שלך' : /[֐-׿]/.test(s.next_step || '') ? s.next_step : '' })) };
+  }
   const learning = createLearning({ ...sctx, tutor });
   const importer = createImporter({ ...sctx, learning });
   learning.hooks.afterChunk = importer.afterChunk;
@@ -671,6 +689,8 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/next$/, (m, b, p, res) => tutor.next(+m[1], { signal: signalOf(res), note: b.note })],
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/answer$/, (m, b, p, res) => tutor.answer(+m[1], { answer: b.answer, self_verdict: b.self_verdict, signal: signalOf(res) })],
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/hint$/, (m, b, p, res) => tutor.hint(+m[1], { signal: signalOf(res) })],
+    ['POST', /^\/api\/tutor\/sessions\/(\d+)\/say$/, (m, b, p, res) => tutor.followup(+m[1], { text: b.text, explain: !!b.explain, signal: signalOf(res) })],
+    ['GET', /^\/api\/library$/, () => library()],
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/end$/, (m, b) => tutor.end(+m[1], b)],
     ['POST', /^\/api\/questions\/(\d+)\/dispute$/, (m, b) => tutor.dispute(+m[1], b)],
     ['POST', /^\/api\/questions\/(\d+)\/resolve$/, (m, b) => tutor.resolve(+m[1], b)],

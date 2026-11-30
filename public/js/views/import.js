@@ -83,6 +83,8 @@ export async function bulkImport(files) {
 // ---------- review ----------
 let filter = 'all';
 const selected = new Set();
+// Files from this import that were read and can be taught from right now (filing them is not required first).
+const readyIds = v => v.items.filter(i => i.resource_id && ['applied', 'proposed'].includes(i.status) && !['unreadable', 'failed', 'duplicate'].includes(i.outcome)).map(i => i.resource_id);
 export async function importReview(root, [id]) {
   const v = await api('GET', `/api/imports/${id}`);
   await reload();
@@ -103,7 +105,7 @@ export async function importReview(root, [id]) {
         <button class="btn" data-act="filter" data-f="open">לעבור רק על מה שמחכה (${open.length})</button>
         ${open.some(i => i.outcome === 'clarify') ? html`<button class="btn" data-act="ai" title="שולח לספק ה-AI עד 2,500 תווים ראשונים מכל קובץ לא ודאי">הצעה בעזרת AI…</button>` : ''}
       </div>` : ''}
-      ${!pending && !open.length && v.import.status !== 'undone' ? html`<p>הכול סודר. <a href="#/ask">לשאול שאלה על החומרים</a> · <a href="#/progress">לתרגל</a></p>` : ''}
+      ${readyIds(v).length && v.import.status !== 'undone' ? html`<div class="notice ready-cta"><p><strong>החומר מוכן — בוא נלמד.</strong>${pending ? ` עוד ${pending} קבצים בעיבוד; אפשר להתחיל ממה שמוכן.` : ''}${open.length ? ' לא חייבים לסיים לסדר קודם.' : ''}</p><a class="btn btn-primary" href="#/?files=${readyIds(v).join(',')}">ללמוד מהחומר הזה</a></div>` : ''}
     </section>
     <nav class="tabs tabs-sm" aria-label="סינון">${[['all', `הכול (${it.length})`], ['open', `מחכים להחלטה (${open.length})`], ...Object.keys(OUT).filter(k => c[k]).map(k => [k, `${OUT[k]} (${c[k]})`])].map(([k, l]) => html`<button class="tab" data-act="filter" data-f="${k}" aria-pressed="${filter === k}">${l}</button>`)}</nav>
     ${open.length ? html`<div class="card bulk-bar" id="bulk"><span id="sel-n">${selected.size} נבחרו</span>

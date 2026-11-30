@@ -40,7 +40,7 @@ const stats = (await call('GET', '/api/state')).courses.find(x => x.name === 'ס
 await t(stats, 'ממוצע'); await t(stats, 'סטיית תקן');
 await call('PUT', '/api/settings/onboarded', { value: '1' });
 await call('PUT', '/api/settings/profile.name', { value: 'סטודנט לדוגמה' });
-await call('PUT', '/api/ai/key/openai', { key: 'mock-key-not-real' });
+await call('PUT', '/api/ai/key/openai', { key: 'mock-key-not-real-0000000000' });
 await call('PUT', '/api/settings/ai.openai.consent', { value: '1' });
 await call('PUT', '/api/settings/ai.primary', { value: 'openai' });
 
