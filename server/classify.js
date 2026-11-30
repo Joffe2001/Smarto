@@ -12,7 +12,25 @@ export const norm = s => String(s || '').toLowerCase().replace(NIQQUD, '').repla
 export const textKey = s => norm(s).replace(/[^\p{L}\p{N}]+/gu, '');
 
 const count = (hay, needle) => { if (!needle || needle.length < 2) return 0; let n = 0, i = 0; while ((i = hay.indexOf(needle, i)) !== -1) { n++; i += needle.length; } return n; };
-const GENERIC_HEAD = new Set(['תוכן עניינים', 'סיכום', 'שאלות', 'תודה', 'תודה רבה', 'מבוא', 'agenda', 'questions', 'thank you', 'summary', 'introduction', 'הפקולטה למנהל עסקים']);
+const GENERIC_HEAD = new Set(['תוכן עניינים', 'סיכום', 'שאלות', 'תודה', 'תודה רבה', 'מבוא', 'agenda', 'questions', 'thank you', 'summary', 'introduction', 'הפקולטה למנהל עסקים',
+  'נספח', 'נספחים', 'חזרה', 'חזרה מהירה', 'תרגול', 'חזרה מהירה ותרגול', 'שאלות ותשובות', 'דוגמה', 'דוגמאות', 'הערות', 'appendix', 'review', 'exercises', 'examples', 'notes', 'qa', 'q&a', 'הקדמה', 'רקע', 'מטרות השיעור', 'מה למדנו', 'מקורות', 'ביבליוגרפיה', 'references']);
+// Document metadata that must never become a learning topic: institutions, people and titles, dates, semesters, page/slide numbers,
+// contact details, course codes. Round-5 finding on real slides: "הקריה האקדמית אונו" and "מרצה: …" were proposed as topics.
+const META = [
+  /(?:^|\s)(?:מרצה|מרצים|מתרגל|מתרגלת|מנחה|lecturer|instructor|teaching assistant|ta)(?:\s|:|$)/, /(?:^|\s)(?:ד"?ר|פרופ'?|פרופסור|dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?|msc|ma|ba|phd|b\.?sc|m\.?sc|ph\.?d)(?:\s|,|$)/,
+  /researcher|doctoral|professor/, /אוניברסיט|מכללה|המכללה|הקריה האקדמית|האקדמית|הפקולטה|פקולטה|בית הספר ל|המחלקה ל|university|college|faculty|school of|department of/,
+  /(?:^|\s)(?:סמסטר|semester|שנה"?ל|תש[א-ת]"?[א-ת])(?:\s|$)/, /(?:^|\s)(?:עמוד|עמ'?|page|slide|שקופית)\s*\d/, /^\s*\d+\s*(?:\/|מתוך|of)\s*\d+\s*$/,
+  /\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b/, /@|https?:|www\./, /(?:^|\s)(?:קוד קורס|מס'? קורס|course code)/, /^\s*[\d\s\-–·.:]+$/,
+  /(?:^|\s)(?:טקסט המצגות|טקסט המצגת|תמליל|transcript)(?:\s|$)/, /(?:^|\s)(?:כל הזכויות|copyright|©)/,
+];
+// "06 · חזרה מהירה" → "חזרה מהירה": a numbered section label is judged by its words.
+export const stripNumbering = h => String(h || '').replace(/^\s*(?:\d+|[א-ת]|[ivx]+)\s*[.)·:\-–]\s*/i, '').trim();
+export function isMetaHeading(h, { courseNames = [] } = {}) {
+  const t = norm(stripNumbering(h)).replace(/^[^:]{0,15}:\s*/, m => (/מרצה|lecturer|נספח|appendix/.test(m) ? 'מרצה ' : m)); // "נספח: …", "מרצה: …"
+  if (!t || t.length < 3 || GENERIC_HEAD.has(t) || GENERIC_HEAD.has(t.replace(/:.*$/, '').trim())) return true;
+  if (META.some(re => re.test(t))) return true;
+  return courseNames.map(norm).some(c => c && (t === c || t.includes(c) || (c.includes(t) && t.length >= 4)));
+}
 
 // Material type from content. Returns { type, why, strong }.
 export function detectType({ name = '', ext = '', chunks = [], text = '' }) {
@@ -76,8 +94,13 @@ export function classify(file, ctx) {
   // New-topic proposals from headings that repeat or open the document (slides, reading, summaries only).
   const known = new Set((best?.c.topics || []).flatMap(t => [t.name, ...(t.aliases || [])].map(textKey)));
   const freq = new Map();
-  for (const c of chunks) { const h = c.heading.trim(); const k = textKey(h); if (h.length < 3 || h.length > 60 || GENERIC_HEAD.has(norm(h)) || /^\d+$/.test(h) || known.has(k) || [...known].some(x => x && (k.includes(x) || x.includes(k)))) continue; freq.set(k, { name: h, n: (freq.get(k)?.n || 0) + 1, first: freq.get(k)?.first ?? c.ord ?? 0 }); }
-  const newTopics = ['slides', 'reading', 'summary'].includes(type.type) ? [...freq.values()].filter(h => h.n >= 2 || h.first === 0).slice(0, 3).map(h => h.name) : [];
+  const courseNames = ctx.courses.map(c => c.name);
+  for (const c of chunks) { const h = stripNumbering(c.heading.trim()); const k = textKey(h); if (h.length < 3 || h.length > 60 || isMetaHeading(h, { courseNames }) || known.has(k) || [...known].some(x => x && (k.includes(x) || x.includes(k)))) continue; freq.set(k, { name: h, n: (freq.get(k)?.n || 0) + 1, first: freq.get(k)?.first ?? c.ord ?? 0 }); }
+  // A heading on most slides is a running header (institution, course, deck title), not a topic. A real topic is also discussed
+  // in the body text, not only named in a heading.
+  const running = n => chunks.length >= 4 && n / chunks.length > 0.4;
+  const discussed = h => { const w = norm(h).split(' ').filter(x => x.length >= 3); return w.length > 0 && w.filter(x => chunks.some(c => norm(c.text).includes(x))).length >= Math.ceil(w.length / 2); };
+  const newTopics = ['slides', 'reading', 'summary'].includes(type.type) ? [...freq.values()].filter(h => (h.n >= 2 || h.first === 0) && !running(h.n) && discussed(h.name)).slice(0, 3).map(h => h.name) : [];
 
   // Confidence: content evidence for one course, clearly ahead of the next one, and a type read from content.
   // A document that also matches two or more topics of another course is mixed: ask, do not guess.

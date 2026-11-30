@@ -85,8 +85,9 @@ export async function startPage(root, _, query) {
 }
 
 // ---------- tutor session ----------
-let inflight = null;
+let inflight = null, draft = null, failed = null, waitT0 = 0; // draft: what the learner typed, kept across redraws, failures and cancels
 export async function session(root, [id]) {
+  failed = null;
   const v = await api('GET', `/api/tutor/sessions/${id}`);
   drawSession(root, v);
 }
@@ -124,7 +125,7 @@ function drawSession(root, v) {
               <output id="run-out" class="run-out" hidden></output></form>`}
           <p class="small"><button type="button" class="btn-link" data-act="dispute">השאלה לא תקינה / הבדיקה לא הוגנת</button></p>
         </article>` : ''}
-        ${s.status === 'active' ? html`<div class="actions">${answered || s.step === 'offline_empty' || !q ? html`<button class="btn btn-primary" data-act="next" ${busy ? raw('disabled') : ''}>${answered ? 'לשאלה הבאה' : 'להתחיל'}</button>` : ''}${busy ? html`<span class="loading muted small">חושב…</span><button class="btn" data-act="cancel">ביטול</button>` : ''}</div>`
+        ${s.status === 'active' ? html`<div class="actions">${answered || s.step === 'offline_empty' || !q ? html`<button class="btn btn-primary" data-act="next" ${busy ? raw('disabled') : ''}>${answered ? 'לשאלה הבאה' : 'להתחיל'}</button>` : ''}${busy ? html`<span class="loading muted small" role="status">המורה חושב… <span id="wait-s"></span></span><button class="btn" data-act="cancel">ביטול</button>` : ''}${!busy && failed ? html`<p class="notice error-line" role="alert">${failed.message}${/Gemini|מפתח|ספק|אישרת/.test(failed.message) ? html` · <a href="#/settings/google">לשירותי Google</a>` : ''} <button class="btn btn-sm" data-act="retry">לנסות שוב</button></p>` : ''}</div>`
           : html`<div class="notice"><p>השיעור הסתיים ונשמר.${s.next_step ? html` הצעד הבא: <span dir="auto">${s.next_step}</span>` : ''}</p><a class="btn" href="#/">שיעור חדש</a></div>`}
         ${s.status === 'active' ? html`<form id="say" class="say-bar"><label class="sr-only" for="say-box">שאלה למורה</label>
           <input id="say-box" name="text" dir="auto" autocomplete="off" placeholder="לא הבנתי משהו? שאלו כאן…" ${busy ? raw('disabled') : ''}>
@@ -134,17 +135,22 @@ function drawSession(root, v) {
         <h2 class="card-title">מקורות</h2>
         ${allCites.length ? html`<ul class="src-list">${allCites.map(x => html`<li><button type="button" class="btn-link" data-act="cite" data-chunk="${x.chunk_id}"><bdi>${x.title}</bdi></button><span class="muted small"> · ${x.loc}</span></li>`)}</ul>` : html`<p class="muted small">עוד אין הפניות. כל הסבר ושאלה יציגו כאן מאיפה הם באו.</p>`}
         <div id="cite-view" class="cite-view" aria-live="polite"></div>
-        <details class="small"><summary>מה נשלח מהמחשב</summary>${v.sent.length ? html`<ul>${v.sent.map(u => html`<li><bdi dir="ltr">${u.provider}</bdi> · ${PURPOSE[u.purpose] || u.purpose} · ${u.shared_summary || ''} · ${u.status === 'ok' ? 'הצליח' : u.status}</li>`)}</ul>` : html`<p>בשיחה הזו לא נשלח דבר.</p>`}<p class="muted">נשלחים רק קטעי החומר שמוצגים כמקורות, ההנחיות שלכם והתשובה שלכם. לא שמכם, לא קבצים מלאים ולא מפתחות.</p></details>
+        <details class="small"><summary>מה נשלח מהמחשב</summary>${v.sent.length ? html`<ul>${v.sent.map(u => html`<li><bdi dir="ltr">${u.model || u.provider}</bdi> · ${PURPOSE[u.purpose] || u.purpose} · ${u.shared_summary || ''} · ${u.status === 'ok' ? 'הצליח' : u.status}</li>`)}</ul>` : html`<p>בשיחה הזו לא נשלח דבר.</p>`}<p class="muted">נשלחים רק קטעי החומר שמוצגים כמקורות, ההנחיות שלכם והתשובה שלכם. לא שמכם, לא קבצים מלאים ולא מפתחות.</p></details>
         ${v.topic ? html`<details class="small"><summary>למה "${v.topic.mastery.label}"?</summary><ul>${v.topic.mastery.reasons.map(r => html`<li>${r}</li>`)}</ul></details>` : ''}
       </aside>
     </div></div>`);
 
   const go = async (url, body = {}) => {
-    const ac = new AbortController(); inflight = ac; drawSession(root, v);
+    draft = { sid: s.id, answer: $('#answer-box', root)?.value ?? body.answer ?? '', say: $('#say-box', root)?.value ?? '' };
+    const ac = new AbortController(); inflight = ac; failed = null; waitT0 = Date.now(); drawSession(root, v);
+    const tick = setInterval(() => { const el = $('#wait-s', root); if (el) { const sec = Math.round((Date.now() - waitT0) / 1000); el.textContent = `${sec} שנ׳${sec > 20 ? ' · המודל עמוס, Smarto מנסה גם מודל חלופי של Gemini' : ''}`; } }, 1000);
     try { const r = await fetch(url, { method: 'POST', signal: ac.signal, headers: { 'x-smarto': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const data = await r.json(); if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`); inflight = null; drawSession(root, data); if (data.attempt) announce(data.attempt); }
-    catch (e) { inflight = null; drawSession(root, v); if (e.name !== 'AbortError') { errorToast(e); const c = $('.convo', root); c?.insertAdjacentHTML('beforeend', str(html`<p class="notice error-line" role="alert">${e.message}${/Gemini|מפתח|ספק|אישרת/.test(e.message) ? html` · <a href="#/settings/google">לשירותי Google</a>` : ''}</p>`)); } else toast('בוטל. שום דבר לא אבד.'); }
+      const data = await r.json(); if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`); inflight = null; draft = null; drawSession(root, data); if (data.attempt) announce(data.attempt); }
+    catch (e) { inflight = null; if (e.name !== 'AbortError') failed = { message: e.message, url, body }; drawSession(root, v); if (e.name === 'AbortError') toast('בוטל. מה שכתבת נשמר בשדה.'); }
+    finally { clearInterval(tick); }
   };
+  // Restore what the learner typed (redraw while waiting, after a failure or a cancel).
+  if (draft?.sid === s.id) { const a = $('#answer-box', root), b = $('#say-box', root); if (a && !a.value) a.value = draft.answer; if (b && !b.value) b.value = draft.say; }
   const base = `/api/tutor/sessions/${s.id}`;
   const f = $('#ans', root);
   if (f) f.onsubmit = e => { e.preventDefault(); go(`${base}/answer`, { answer: new FormData(f).get('answer') }); };
@@ -152,6 +158,7 @@ function drawSession(root, v) {
   if (sf) sf.onsubmit = e => { e.preventDefault(); const t = new FormData(sf).get('text').trim(); if (t) go(`${base}/say`, { text: t }); };
   bind(root, {
     next: () => go(`${base}/next`),
+    retry: () => failed && go(failed.url, failed.body),
     explain: () => go(`${base}/say`, { explain: true, text: $('#say-box', root)?.value.trim() || '' }),
     hint: () => go(`${base}/hint`),
     cancel: () => inflight?.abort(),

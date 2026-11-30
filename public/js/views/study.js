@@ -1,15 +1,15 @@
 // The opening screen: continue the last lesson, or pick material (a file, several files, a topic) and start learning.
 // Modelled on NotebookLM's sources list: tick what you want, then one action. Everything technical lives elsewhere.
-import { html, raw, str, api, toast, errorToast, dialog, $ } from '../util.js';
+import { html, raw, str, api, toast, dialog, $ } from '../util.js';
 import { bind, pickFiles } from '../ui.js';
 
 const TYPE = { slides: 'מצגת', reading: 'קריאה', exercise: 'תרגול', solution: 'פתרון', assignment: 'מטלה', summary: 'סיכום', transcript: 'תמלול', syllabus: 'סילבוס', generated_summary: 'סיכום שנוצר' };
 const UNREADABLE = { failed: 'לא הצלחנו לקרוא את הקובץ', unsupported: 'סוג קובץ שעוד לא נקרא', scanned: 'סרוק: צריך OCR', empty: 'אין בקובץ טקסט', none: 'אין טקסט לקריאה' };
 const sel = new Set(); // "r:12" | "t:4"
-let lib = null, poll = null, busy = '';
+let lib = null, poll = null, busy = '', cleanup = { proposal: [], last: null }, ctl = null;
 
 export async function studyHome(root, _, query) {
-  lib = await api('GET', '/api/library');
+  [lib, cleanup] = await Promise.all([api('GET', '/api/library'), api('GET', '/api/topics/cleanup')]);
   for (const id of (query?.get('files') || '').split(',').filter(Boolean)) sel.add(`r:${id}`);
   draw(root);
   clearTimeout(poll);
@@ -38,6 +38,9 @@ function draw(root) {
       <strong dir="auto">${resume.topic || resume.file || resume.course}</strong>${resume.next_step ? html`<span class="small" dir="auto">${resume.next_step}</span>` : ''}</a>` : ''}
     <header class="study-head"><h1>מה לומדים?</h1>
       <button class="btn" data-act="upload">⇪ העלאת חומר</button></header>
+    ${cleanup.proposal.length ? html`<div class="notice"><p>${cleanup.proposal.length} נושאים נראים כמו פרטי מסמך ולא כמו חומר לימוד (למשל <bdi>${cleanup.proposal[0].name}</bdi>). הם נוצרו בטעות בייבוא.</p>
+      <button class="btn" data-act="cleanup">בדיקה וניקוי</button></div>`
+      : cleanup.last ? html`<p class="small muted">${cleanup.last.ids.length} נושאים שגויים הועברו לסל המחזור. הקבצים, הסיכומים וההתקדמות לא השתנו. <button class="btn-link" data-act="cleanup-undo">ביטול הניקוי</button></p>` : ''}
     ${!lib.provider ? html`<div class="notice"><p><strong>עוד צעד אחד לפני השיעור הראשון:</strong> המורה עובד עם Gemini. מחברים פעם אחת עם מפתח API.</p><a class="btn btn-primary" href="#/settings/google">חיבור Gemini</a></div>` : ''}
     ${!hasFiles ? html`<section class="card empty-hero"><h2>עוד אין חומר</h2><p class="muted">מעלים מצגות, סיכומים, PDF או קבצי Word. Smarto קורא אותם ומסדר לפי קורס ונושא.</p>
       <div class="actions center"><button class="btn btn-primary" data-act="upload">העלאת חומר</button></div></section>` : html`
@@ -48,6 +51,7 @@ function draw(root) {
       <button class="btn btn-primary" data-act="go" data-mode="learn" ${busy ? raw('disabled') : ''}>${busy === 'learn' ? 'מכין שיעור…' : 'למד אותי'}</button>
       <button class="btn" data-act="go" data-mode="practice" ${busy ? raw('disabled') : ''}>${busy === 'practice' ? 'מכין שאלה…' : 'תרגל אותי'}</button>
       <button class="btn" data-act="summary" ${busy ? raw('disabled') : ''}>${busy === 'summary' ? 'מסכם…' : 'סכם'}</button>
+      ${busy ? html`<span class="small muted" id="wait" role="status">Gemini עובד… <span id="wait-s"></span></span><button class="btn btn-sm" data-act="cancel">ביטול</button>` : ''}
       <p class="small bar-msg" id="bar-msg" aria-live="polite"></p></div>` : ''}
     <div id="summary-done"></div>
   </div>`);
@@ -55,6 +59,16 @@ function draw(root) {
     upload: () => pickFiles({}),
     go: el => start(root, el.dataset.mode),
     summary: () => summarize(root),
+    cancel: () => ctl?.abort(),
+    cleanup: async () => {
+      const v = await dialog('ניקוי נושאים שגויים', html`<p class="muted small">אלה כותרות של המסמך (מוסד, מרצה, כותרת חוזרת) ולא נושאי לימוד. הנושאים המסומנים יעברו לסל המחזור. הקישורים לקבצים, הסיכומים, השיעורים והתשובות נשמרים, ואפשר לבטל.</p>
+        <fieldset class="form-stack">${cleanup.proposal.map(t => html`<label><input type="checkbox" name="t${t.id}" ${t.attempts ? '' : raw('checked')}> <bdi>${t.name}</bdi> <span class="muted small">· <bdi>${t.course || ''}</bdi> · ${t.files} קבצים${t.attempts ? ` · ${t.attempts} תשובות` : ''}</span></label>`)}</fieldset>`, { submit: 'ניקוי' });
+      if (!v) return;
+      const ids = Object.keys(v).map(k => +k.slice(1));
+      const r = await api('POST', '/api/topics/cleanup', { ids });
+      toast(`${r.removed} נושאים הועברו לסל המחזור`); studyHome(root);
+    },
+    'cleanup-undo': async () => { const r = await api('POST', '/api/topics/cleanup/undo'); toast(`${r.restored} נושאים הוחזרו`); studyHome(root); },
   });
   root.onchange = e => { const el = e.target.closest('[data-key]'); if (el) { el.checked ? sel.add(el.dataset.key) : sel.delete(el.dataset.key); draw(root); $(`[data-key="${el.dataset.key}"]`, root)?.focus(); } };
 }
@@ -90,21 +104,29 @@ function check(root) {
   if (!lib.provider) { say(root, 'צריך לחבר את Gemini לפני השיעור.'); location.hash = '#/settings/google'; return null; }
   return p;
 }
+// POST with a visible timer and a cancel button. Cancelling aborts the request; the server stops the provider call.
+async function run(root, kind, url, body) {
+  busy = kind; ctl = new AbortController(); draw(root);
+  const t0 = Date.now(), tick = setInterval(() => { const el = $('#wait-s', root); if (el) { const s = Math.round((Date.now() - t0) / 1000); el.textContent = `${s} שנ׳${s > 20 ? ' · המודל עמוס, ננסה גם מודל חלופי של Gemini' : ''}`; } }, 1000);
+  try { const r = await fetch(url, { method: 'POST', signal: ctl.signal, headers: { 'x-smarto': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); return d; }
+  catch (e) { if (e.name === 'AbortError') { say(root, 'בוטל. הבחירה שלך נשמרה, אפשר לנסות שוב.'); return null; } throw e; }
+  finally { clearInterval(tick); busy = ''; ctl = null; }
+}
 async function start(root, mode) {
   const p = check(root); if (!p) return;
-  busy = mode; draw(root);
   try {
-    const v = await api('POST', '/api/tutor/sessions', { mode, course_id: p.courses[0], topic_id: p.topics.length === 1 && p.files.every(f => f.topic_ids.includes(p.topics[0])) ? p.topics[0] : '', resource_ids: p.files.map(f => f.id) });
-    busy = ''; sel.clear(); location.hash = `#/learn/${v.session.id}`;
-  } catch (e) { busy = ''; draw(root); say(root, e.message); errorToast(e); }
+    const v = await run(root, mode, '/api/tutor/sessions', { mode, course_id: p.courses[0], topic_id: p.topics.length === 1 && p.files.every(f => f.topic_ids.includes(p.topics[0])) ? p.topics[0] : '', resource_ids: p.files.map(f => f.id) });
+    if (!v) return draw(root), say(root, 'בוטל. הבחירה שלך נשמרה, אפשר לנסות שוב.');
+    sel.clear(); location.hash = `#/learn/${v.session.id}`;
+  } catch (e) { draw(root); say(root, `${e.message} הבחירה נשמרה: אפשר ללחוץ שוב.`); }
 }
 async function summarize(root) {
   const p = check(root); if (!p) return;
-  busy = 'summary'; draw(root);
   try {
-    const r = await api('POST', '/api/summaries/generate', { course_id: p.courses[0], topic_id: p.topics.length === 1 ? p.topics[0] : '', resource_ids: p.files.map(f => f.id) });
-    busy = ''; lib = await api('GET', '/api/library'); draw(root); summaryDone(root, r);
-  } catch (e) { busy = ''; draw(root); say(root, e.message); errorToast(e); }
+    const r = await run(root, 'summary', '/api/summaries/generate', { course_id: p.courses[0], topic_id: p.topics.length === 1 ? p.topics[0] : '', resource_ids: p.files.map(f => f.id) });
+    lib = await api('GET', '/api/library'); draw(root); if (r) summaryDone(root, r); else say(root, 'בוטל. הבחירה שלך נשמרה, אפשר לנסות שוב.');
+  } catch (e) { draw(root); say(root, `${e.message} הבחירה נשמרה: אפשר ללחוץ שוב.`); }
 }
 
 // Where the summary went, with Open / Move / Undo. An edited summary is never overwritten: the new text waits as a proposal.

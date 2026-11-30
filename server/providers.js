@@ -9,7 +9,9 @@ export const PROVIDERS = {
     // USD per 1M tokens [input, output], from Anthropic's model table (cached 2026-11-03). Verify on the pricing page before relying on it.
     prices: { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5], 'claude-fable-5-2': [8, 40] }, priceSource: 'טבלת המודלים של Anthropic (נשמרה 2026-11-03)' },
   // Gemini model IDs as listed on Google's pricing page (checked 2026-12-01). The connection test also shows what the key can list.
-  gemini: { label: 'Google Gemini', env: 'GEMINI_API_KEY', base: 'https://generativelanguage.googleapis.com', model: 'gemini-3.8-flash', models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'], transcribe: false, prices: {}, priceSource: '' },
+  gemini: { label: 'Google Gemini', env: 'GEMINI_API_KEY', base: 'https://generativelanguage.googleapis.com', model: 'gemini-3.8-flash', models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'], transcribe: false,
+    // Fallback when the chosen model is overloaded: same API, text in, structured JSON out (verified live 2026-11-30 for both).
+    fallback: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'], prices: {}, priceSource: '' },
 };
 const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5']);
 
@@ -140,14 +142,18 @@ export function createProviders({ dataDir, settings, run, one, now, fetchImpl = 
       id, c.model, purpose, sessionId, o.input || 0, o.output || 0, o.cost ?? null, o.status, o.error || '', shared, now());
     // Overloaded model (5xx, e.g. Gemini "high demand"): try the next model of the SAME provider. Never another provider:
     // the learner consented to this one. Live finding 2026-11-30: gemini-3.8-flash answered 503 for minutes at a time.
-    const chain = [c.model, ...PROVIDERS[id].models.filter(m => m !== c.model)].slice(0, 3);
+    // Only models listed as capable fallbacks, only if the learner did not turn fallback off, each try checked against the budget,
+    // and never past an overall deadline: no silent endless retrying.
+    const chain = [c.model, ...(settings(`ai.${id}.fallback`) === '0' ? [] : (PROVIDERS[id].fallback || []).filter(m => m !== c.model))];
+    const deadline = Date.now() + 150000;
     let data;
     for (let i = 0; ; i++) {
       c.model = chain[i];
+      if (i) checkBudget(sessionId);
       try { data = await call(id, adapters[id].gen({ ...c, system, user, schema, maxTokens }), { signal, retries: i < chain.length - 1 ? 0 : 2 }); break; } // busy model: move on at once instead of waiting
       catch (e) {
         log({ status: e.code === 'cancelled' ? 'cancelled' : 'error', error: e.message });
-        if (!['provider_error', 'busy', 'timeout'].includes(e.code) || !e.retryable || i === chain.length - 1) throw e;
+        if (!['provider_error', 'busy', 'timeout'].includes(e.code) || !e.retryable || i === chain.length - 1 || Date.now() > deadline) throw e;
       }
     }
     const out = adapters[id].parse(data);

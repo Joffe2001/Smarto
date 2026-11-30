@@ -1,4 +1,5 @@
 // Smarto local server: JSON API + static UI + file storage + tutoring. Binds to 127.0.0.1 only.
+import { isMetaHeading } from './classify.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -556,6 +557,30 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
   const providers = createProviders({ dataDir, settings: settingVal, run, one, now, bases: providerBases, ...(fetchImpl ? { fetchImpl } : {}) });
   const sctx = { q, one, run, insert, update, getRow, tx, now, settings: settingVal, providers, blobPath, dirs };
   const tutor = createTutor(sctx);
+  // Topics that are really document metadata (institution, lecturer, running headers), created by the importer before the round-5 fix.
+  // Proposal only: the learner applies it. Applying moves them to the trash; every link, summary, session and attempt stays, and undo restores them.
+  function topicCleanup() {
+    const names = q('SELECT name FROM courses WHERE deleted_at IS NULL').map(c => c.name);
+    return q("SELECT t.id, t.name, t.course_id, c.name course FROM topics t LEFT JOIN courses c ON c.id=t.course_id WHERE t.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM topics k WHERE k.parent_id=t.id AND k.deleted_at IS NULL)")
+      .filter(t => isMetaHeading(t.name, { courseNames: names }))
+      .map(t => ({ ...t, files: one('SELECT COUNT(*) n FROM resource_topics WHERE topic_id=?', t.id).n, attempts: one('SELECT COUNT(*) n FROM attempts WHERE topic_id=?', t.id).n,
+        sessions: one('SELECT COUNT(*) n FROM sessions WHERE topic_id=?', t.id).n }));
+  }
+  function applyCleanup(ids) {
+    const ok = new Set(topicCleanup().map(t => t.id)), pick = (ids || []).map(Number).filter(id => ok.has(id));
+    if (!pick.length) throw httpErr(400, 'לא נבחרו נושאים לניקוי');
+    const at = now();
+    tx(() => { for (const id of pick) run('UPDATE topics SET deleted_at=?, updated_at=? WHERE id=?', at, at, id);
+      run('INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)', 'topics.cleanup.last', JSON.stringify({ ids: pick, at })); });
+    return { removed: pick.length, at };
+  }
+  function undoCleanup() {
+    const last = JSON.parse(settingVal('topics.cleanup.last') || 'null');
+    if (!last) throw httpErr(400, 'אין ניקוי לביטול');
+    tx(() => { for (const id of last.ids) run('UPDATE topics SET deleted_at=NULL, updated_at=? WHERE id=? AND deleted_at=?', now(), id, last.at);
+      run("DELETE FROM settings WHERE key='topics.cleanup.last'"); });
+    return { restored: last.ids.length };
+  }
   // What can be studied right now: courses → topics → files, each file with an honest readiness state.
   function library() {
     const live = q("SELECT c.id, c.name, c.color FROM courses c LEFT JOIN semesters s ON s.id=c.semester_id WHERE c.deleted_at IS NULL AND c.archived=0 AND ((s.status='active' AND s.deleted_at IS NULL) OR c.study_now=1 OR EXISTS (SELECT 1 FROM resources r WHERE r.course_id=c.id AND r.deleted_at IS NULL)) ORDER BY c.sort, c.id");
@@ -691,6 +716,9 @@ export function createApp({ dataDir, port, maxUploadMb = 1024, providerBases = {
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/hint$/, (m, b, p, res) => tutor.hint(+m[1], { signal: signalOf(res) })],
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/say$/, (m, b, p, res) => tutor.followup(+m[1], { text: b.text, explain: !!b.explain, signal: signalOf(res) })],
     ['GET', /^\/api\/library$/, () => library()],
+    ['GET', /^\/api\/topics\/cleanup$/, () => ({ proposal: topicCleanup(), last: JSON.parse(settingVal('topics.cleanup.last') || 'null') })],
+    ['POST', /^\/api\/topics\/cleanup$/, (m, b) => applyCleanup(b.ids)],
+    ['POST', /^\/api\/topics\/cleanup\/undo$/, () => undoCleanup()],
     ['POST', /^\/api\/tutor\/sessions\/(\d+)\/end$/, (m, b) => tutor.end(+m[1], b)],
     ['POST', /^\/api\/questions\/(\d+)\/dispute$/, (m, b) => tutor.dispute(+m[1], b)],
     ['POST', /^\/api\/questions\/(\d+)\/resolve$/, (m, b) => tutor.resolve(+m[1], b)],
